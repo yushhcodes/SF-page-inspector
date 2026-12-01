@@ -3,6 +3,10 @@ import type {
   AppErrorCode,
   ComponentCategory,
   ComponentKind,
+  FlexiPageInfo,
+  LightningPageType,
+  PageContext,
+  RecordTypeSummary,
   Result,
   ScanResult,
   ScannedComponent,
@@ -16,14 +20,9 @@ export type ExtensionMessage =
   | { type: 'GET_PAGE_CONTEXT'; payload: { tabUrl: string } }
   | { type: 'CLEAR_CACHE' };
 
-export interface PageContextPlaceholder {
-  tabUrl: string;
-  host: string;
-}
-
 export type GetComponentsResponse = Result<ScanResult>;
 export type AckResponse = Result<{ ok: true }>;
-export type GetPageContextResponse = Result<PageContextPlaceholder>;
+export type GetPageContextResponse = Result<PageContext>;
 
 const VALID_CATEGORIES = new Set<ComponentCategory>([
   'custom_lwc',
@@ -36,10 +35,23 @@ const VALID_CATEGORIES = new Set<ComponentCategory>([
 
 const VALID_KINDS = new Set<ComponentKind>(['lwc', 'aura', 'custom_element']);
 
+const VALID_PAGE_TYPES = new Set<LightningPageType>([
+  'record',
+  'list',
+  'object_home',
+  'home',
+  'app_page',
+  'setup',
+  'app_builder',
+  'unknown',
+]);
+
 const VALID_ERROR_CODES = new Set<AppErrorCode>([
   'NOT_SALESFORCE_TAB',
   'CONTENT_UNAVAILABLE',
   'INVALID_MESSAGE',
+  'NO_SESSION',
+  'HOST_RESOLUTION_FAILED',
   'UNAUTHORIZED',
   'FORBIDDEN',
   'NOT_FOUND',
@@ -49,6 +61,10 @@ const VALID_ERROR_CODES = new Set<AppErrorCode>([
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
 }
 
 function isScannedComponent(value: unknown): value is ScannedComponent {
@@ -102,6 +118,65 @@ export function isScanResult(value: unknown): value is ScanResult {
     Array.isArray(value.components) &&
     value.components.every(isScannedComponent)
   );
+}
+
+function isRecordTypeSummary(value: unknown): value is RecordTypeSummary {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    isStringOrNull(value.developerName) &&
+    typeof value.isMaster === 'boolean'
+  );
+}
+
+function isFlexiPageInfo(value: unknown): value is FlexiPageInfo {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    (value.status === 'unknown' || value.status === 'resolved' || value.status === 'candidates') &&
+    isStringOrNull(value.name) &&
+    Array.isArray(value.candidates) &&
+    value.candidates.every((item) => typeof item === 'string')
+  );
+}
+
+export function isPageContext(value: unknown): value is PageContext {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  if (
+    typeof value.tabUrl !== 'string' ||
+    typeof value.orgHost !== 'string' ||
+    !isStringOrNull(value.apiHost) ||
+    !isStringOrNull(value.apiVersion) ||
+    typeof value.pageType !== 'string' ||
+    !VALID_PAGE_TYPES.has(value.pageType as LightningPageType) ||
+    !isStringOrNull(value.objectApiName) ||
+    !isStringOrNull(value.recordId) ||
+    !isStringOrNull(value.layoutId) ||
+    !isStringOrNull(value.layoutName)
+  ) {
+    return false;
+  }
+
+  if (value.recordType !== null && !isRecordTypeSummary(value.recordType)) {
+    return false;
+  }
+
+  if (!isFlexiPageInfo(value.flexiPage)) {
+    return false;
+  }
+
+  if (value.contextError !== undefined && !isAppError(value.contextError)) {
+    return false;
+  }
+
+  return true;
 }
 
 export function isAppError(value: unknown): value is AppError {

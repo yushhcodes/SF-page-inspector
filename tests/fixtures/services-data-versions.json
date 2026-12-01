@@ -1,0 +1,17 @@
+[
+  {
+    "label": "Summer '24",
+    "url": "/services/data/v61.0",
+    "version": "61.0"
+  },
+  {
+    "label": "Winter '25",
+    "url": "/services/data/v62.0",
+    "version": "62.0"
+  },
+  {
+    "label": "Spring '25",
+    "url": "/services/data/v63.0",
+    "version": "63.0"
+  }
+]

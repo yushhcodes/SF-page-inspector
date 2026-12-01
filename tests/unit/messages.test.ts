@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { isScanResult, parseExtensionMessage, parseResultResponse } from '@/lib/messages';
+import {
+  isPageContext,
+  isScanResult,
+  parseExtensionMessage,
+  parseResultResponse,
+} from '@/lib/messages';
 
 describe('parseExtensionMessage', () => {
   it('accepts valid messages', () => {
@@ -44,7 +49,7 @@ describe('parseExtensionMessage', () => {
 });
 
 describe('parseResultResponse', () => {
-  it('validates typed success and error envelopes', () => {
+  it('validates typed success and error envelopes for ScanResult', () => {
     const validScan = {
       ok: true,
       data: {
@@ -64,6 +69,37 @@ describe('parseResultResponse', () => {
       },
     };
     expect(parseResultResponse(validError, isScanResult)).toEqual(validError);
+  });
+
+  it('validates PageContext payloads', () => {
+    const validContext = {
+      ok: true,
+      data: {
+        tabUrl: 'https://myorg.lightning.force.com/lightning/r/Account/001000000000001AAA/view',
+        orgHost: 'myorg.lightning.force.com',
+        apiHost: 'myorg.my.salesforce.com',
+        apiVersion: '63.0',
+        pageType: 'record',
+        objectApiName: 'Account',
+        recordId: '001000000000001AAA',
+        recordType: {
+          id: '012000000000001AAA',
+          name: 'Enterprise Account',
+          developerName: 'Enterprise_Account',
+          isMaster: false,
+        },
+        layoutId: '00h000000000001AAA',
+        layoutName: null,
+        flexiPage: {
+          status: 'unknown',
+          name: null,
+          candidates: [],
+        },
+      },
+    };
+
+    expect(parseResultResponse(validContext, isPageContext)).toEqual(validContext);
+    expect(parseResultResponse({ ok: true, data: { orgHost: 'x' } }, isPageContext).ok).toBe(false);
   });
 
   it('rejects malformed envelopes or schema mismatches', () => {

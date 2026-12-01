@@ -42,6 +42,10 @@ body {
   color: var(--text);
 }
 
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 .panel {
   display: flex;
   flex-direction: column;
@@ -68,7 +72,62 @@ body {
   margin: 2px 0 0;
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.context-card {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.context-loading {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.context-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.context-object {
+  font-size: 14px;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.context-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin: 0;
+}
+
+.context-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.context-item dt {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.context-item dd {
+  margin: 0;
+  font-size: 12px;
   word-break: break-all;
+}
+
+.context-sub {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .btn {
@@ -95,6 +154,12 @@ body {
   border: 1px solid var(--border);
   background: var(--bg-subtle);
   color: var(--text-muted);
+}
+
+.status-banner.compact {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  font-size: 12px;
 }
 
 .status-banner.error {

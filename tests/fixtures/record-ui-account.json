@@ -1,0 +1,52 @@
+{
+  "layouts": {
+    "Account": {
+      "012000000000001AAA": {
+        "Full": {
+          "View": {
+            "id": "00h000000000001AAA"
+          },
+          "Edit": {
+            "id": "00h000000000001AAA"
+          }
+        }
+      }
+    }
+  },
+  "objectInfos": {
+    "Account": {
+      "apiName": "Account",
+      "label": "Account",
+      "recordTypeInfos": {
+        "012000000000001AAA": {
+          "available": true,
+          "defaultRecordTypeMapping": false,
+          "developerName": "Enterprise_Account",
+          "master": false,
+          "name": "Enterprise Account",
+          "recordTypeId": "012000000000001AAA"
+        }
+      }
+    }
+  },
+  "records": {
+    "001000000000001AAA": {
+      "apiName": "Account",
+      "id": "001000000000001AAA",
+      "recordTypeId": "012000000000001AAA",
+      "recordTypeInfo": {
+        "available": true,
+        "defaultRecordTypeMapping": false,
+        "master": false,
+        "name": "Enterprise Account",
+        "recordTypeId": "012000000000001AAA"
+      },
+      "fields": {
+        "Name": {
+          "displayValue": null,
+          "value": "Synthetic Sample Account"
+        }
+      }
+    }
+  }
+}

@@ -1,53 +1,91 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
+import { PageHeader } from '@/entrypoints/sidepanel/components/PageHeader';
 import { getCategoryLabel } from '@/lib/dom/categorize';
-import { isScanResult, parseResultResponse } from '@/lib/messages';
+import { isPageContext, isScanResult, parseResultResponse } from '@/lib/messages';
 import { isSalesforceUrl } from '@/lib/url';
-import type { ScanResult } from '@/types';
+import type { PageContext, ScanResult } from '@/types';
 
-type PanelState =
+type ComponentsState =
   | { status: 'loading' }
   | { status: 'ready'; result: ScanResult }
   | { status: 'error'; message: string };
 
-async function queryActiveTabComponents(): Promise<PanelState> {
+interface PanelSnapshot {
+  componentsState: ComponentsState;
+  pageContext: PageContext | null;
+  contextLoading: boolean;
+}
+
+async function fetchActiveTabData(): Promise<PanelSnapshot> {
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
   if (activeTab === undefined || typeof activeTab.id !== 'number') {
-    return { status: 'error', message: 'No active browser tab found.' };
+    return {
+      componentsState: { status: 'error', message: 'No active browser tab found.' },
+      pageContext: null,
+      contextLoading: false,
+    };
   }
 
   if (typeof activeTab.url !== 'string' || !isSalesforceUrl(activeTab.url)) {
     return {
-      status: 'error',
-      message: 'Open a Salesforce Lightning page to inspect its components.',
+      componentsState: {
+        status: 'error',
+        message: 'Open a Salesforce Lightning page to inspect its anatomy.',
+      },
+      pageContext: null,
+      contextLoading: false,
     };
   }
 
-  try {
-    const rawResponse: unknown = await chrome.tabs.sendMessage(activeTab.id, {
-      type: 'GET_COMPONENTS',
-    });
-    const parsed = parseResultResponse(rawResponse, isScanResult);
-    if (!parsed.ok) {
-      return { status: 'error', message: parsed.error.message };
-    }
-    return { status: 'ready', result: parsed.data };
-  } catch {
-    return {
-      status: 'error',
-      message:
-        'Could not connect to the Salesforce page content script. Try refreshing the Lightning tab.',
-    };
-  }
+  const tabId = activeTab.id;
+  const tabUrl = activeTab.url;
+
+  const [componentsResult, contextResult] = await Promise.all([
+    chrome.tabs
+      .sendMessage(tabId, { type: 'GET_COMPONENTS' })
+      .then((raw: unknown): ComponentsState => {
+        const parsed = parseResultResponse(raw, isScanResult);
+        if (!parsed.ok) {
+          return { status: 'error', message: parsed.error.message };
+        }
+        return { status: 'ready', result: parsed.data };
+      })
+      .catch((): ComponentsState => {
+        return {
+          status: 'error',
+          message:
+            'Could not connect to the Salesforce page content script. Try refreshing the Lightning tab.',
+        };
+      }),
+    chrome.runtime
+      .sendMessage({ type: 'GET_PAGE_CONTEXT', payload: { tabUrl } })
+      .then((raw: unknown): PageContext | null => {
+        const parsed = parseResultResponse(raw, isPageContext);
+        return parsed.ok ? parsed.data : null;
+      })
+      .catch((): null => null),
+  ]);
+
+  return {
+    componentsState: componentsResult,
+    pageContext: contextResult,
+    contextLoading: false,
+  };
 }
 
 export function App() {
-  const [state, setState] = useState<PanelState>({ status: 'loading' });
+  const [componentsState, setComponentsState] = useState<ComponentsState>({ status: 'loading' });
+  const [pageContext, setPageContext] = useState<PageContext | null>(null);
+  const [contextLoading, setContextLoading] = useState<boolean>(true);
 
   const refresh = useCallback(async () => {
-    setState({ status: 'loading' });
-    const nextState = await queryActiveTabComponents();
-    setState(nextState);
+    setComponentsState({ status: 'loading' });
+    setContextLoading(true);
+    const snapshot = await fetchActiveTabData();
+    setComponentsState(snapshot.componentsState);
+    setPageContext(snapshot.pageContext);
+    setContextLoading(snapshot.contextLoading);
   }, []);
 
   useEffect(() => {
@@ -59,46 +97,46 @@ export function App() {
       <header class="panel-header">
         <div>
           <h1 class="panel-title">SF Page Inspector</h1>
-          <p class="panel-subtitle">
-            {state.status === 'ready' ? state.result.url : 'Lightning page anatomy'}
-          </p>
+          <p class="panel-subtitle">Lightning page anatomy</p>
         </div>
         <button
           type="button"
           class="btn"
           onClick={() => void refresh()}
-          disabled={state.status === 'loading'}
+          disabled={componentsState.status === 'loading'}
         >
-          {state.status === 'loading' ? 'Scanning…' : 'Rescan'}
+          {componentsState.status === 'loading' ? 'Scanning…' : 'Rescan'}
         </button>
       </header>
 
-      {state.status === 'loading' && (
+      <PageHeader context={pageContext} loading={contextLoading} />
+
+      {componentsState.status === 'loading' && (
         <div class="status-banner" role="status">
           Scanning Lightning page DOM…
         </div>
       )}
 
-      {state.status === 'error' && (
+      {componentsState.status === 'error' && (
         <div class="status-banner error" role="alert">
-          {state.message}
+          {componentsState.message}
         </div>
       )}
 
-      {state.status === 'ready' && (
+      {componentsState.status === 'ready' && (
         <>
           <div class="summary-bar">
-            Found {state.result.components.length} component instance
-            {state.result.components.length === 1 ? '' : 's'}
-            {state.result.truncated ? ' (scan limit reached)' : ''}
+            Found {componentsState.result.components.length} component instance
+            {componentsState.result.components.length === 1 ? '' : 's'}
+            {componentsState.result.truncated ? ' (scan limit reached)' : ''}
           </div>
-          {state.result.components.length === 0 ? (
+          {componentsState.result.components.length === 0 ? (
             <div class="status-banner">
               No Lightning or Aura components were detected on this page.
             </div>
           ) : (
             <ul class="raw-list">
-              {state.result.components.map((component) => (
+              {componentsState.result.components.map((component) => (
                 <li key={component.id} class="raw-row">
                   <div class="raw-row-main">
                     <span class="raw-name">{component.displayName}</span>

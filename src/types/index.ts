@@ -31,10 +31,51 @@ export interface ScanResult {
   truncated: boolean;
 }
 
+export type LightningPageType =
+  'record' | 'list' | 'object_home' | 'home' | 'app_page' | 'setup' | 'app_builder' | 'unknown';
+
+export interface ParsedLightningUrl {
+  url: string;
+  host: string;
+  pageType: LightningPageType;
+  objectApiName: string | null;
+  recordId: string | null;
+}
+
+export interface RecordTypeSummary {
+  id: string;
+  name: string;
+  developerName: string | null;
+  isMaster: boolean;
+}
+
+export interface FlexiPageInfo {
+  status: 'unknown' | 'resolved' | 'candidates';
+  name: string | null;
+  candidates: string[];
+}
+
+export interface PageContext {
+  tabUrl: string;
+  orgHost: string;
+  apiHost: string | null;
+  apiVersion: string | null;
+  pageType: LightningPageType;
+  objectApiName: string | null;
+  recordId: string | null;
+  recordType: RecordTypeSummary | null;
+  layoutId: string | null;
+  layoutName: string | null;
+  flexiPage: FlexiPageInfo;
+  contextError?: AppError;
+}
+
 export type AppErrorCode =
   | 'NOT_SALESFORCE_TAB'
   | 'CONTENT_UNAVAILABLE'
   | 'INVALID_MESSAGE'
+  | 'NO_SESSION'
+  | 'HOST_RESOLUTION_FAILED'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
