@@ -1,0 +1,6 @@
+.wxt/
+.output/
+dist/
+coverage/
+node_modules/
+*.md
