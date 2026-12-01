@@ -20,15 +20,15 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 ---
 
 ## Phase 2: Session, Record Context, and Record Type
-- [ ] Implement `src/lib/url.ts` to parse object API name, record ID, and page type from Lightning URLs (record pages, custom objects, Setup, App Builder, list views, home pages) with unit tests
-- [ ] Implement `src/lib/salesforce/session.ts` to map `*.lightning.force.com` -> `*.my.salesforce.com`, verify `/services/data/`, and read `sid` cookie in memory via `chrome.cookies`
-- [ ] Implement `src/lib/salesforce/client.ts` (read-only `GET` requests, dynamic latest API version from `/services/data/`, Bearer `sid` header, typed 401/403/404/network error handling) with unit tests
-- [ ] Implement `src/lib/salesforce/uiApi.ts` to call `ui-api/record-ui/{recordId}` and extract record type (ID, name, developer name), object info, and layout IDs; save sanitized JSON fixture to `tests/fixtures/` and write unit tests
-- [ ] Wire `GET_PAGE_CONTEXT` in `src/entrypoints/background.ts` and `src/lib/messages.ts`
-- [ ] Build `src/entrypoints/sidepanel/components/PageHeader.tsx` showing object API name, record ID, record type, and org host
-- [ ] Update `docs/SALESFORCE-NOTES.md` with verified host mapping, session, and UI API response findings
-- [ ] **Phase 2 Exit:** Unit tests pass with sanitized UI API fixtures
-- [ ] **Phase 2 Exit:** `PageHeader` displays accurate context on Account, Contact, Opportunity, and one custom object
+- [x] Implement `src/lib/url.ts` to parse object API name, record ID, and page type from Lightning URLs (record pages, custom objects, Setup, App Builder, list views, home pages) with unit tests
+- [x] Implement `src/lib/salesforce/session.ts` to map `*.lightning.force.com` -> `*.my.salesforce.com`, verify `/services/data/`, and read `sid` cookie in memory via `chrome.cookies`
+- [x] Implement `src/lib/salesforce/client.ts` (read-only `GET` requests, dynamic latest API version from `/services/data/`, Bearer `sid` header, typed 401/403/404/network error handling) with unit tests
+- [x] Implement `src/lib/salesforce/uiApi.ts` to call `ui-api/record-ui/{recordId}` and extract record type (ID, name, developer name), object info, and layout IDs; save sanitized JSON fixture to `tests/fixtures/` and write unit tests
+- [x] Wire `GET_PAGE_CONTEXT` in `src/entrypoints/background.ts` and `src/lib/messages.ts`
+- [x] Build `src/entrypoints/sidepanel/components/PageHeader.tsx` showing object API name, record ID, record type, and org host
+- [x] Update `docs/SALESFORCE-NOTES.md` with verified host mapping, session, and UI API response findings
+- [x] **Phase 2 Exit:** Unit tests pass with sanitized UI API fixtures
+- [ ] **Phase 2 Exit:** `PageHeader` displays accurate context on Account, Contact, Opportunity, and one custom object *(unit-tested with sanitized fixtures; live org verification pending Chrome + Developer Edition org)*
 
 ---
 
