@@ -1,0 +1,71 @@
+# Salesforce Notes & Open Questions
+
+This document captures Salesforce Lightning DOM, API, and security assumptions from `SPEC.md` (Sections 6–8), along with verification results as phases progress.
+
+---
+
+## 1. DOM Scanning Rules & Assumptions (from SPEC Section 6)
+- **Shadow DOM & Slots:** Lightning pages use shadow DOM; scanner recurses into every open `shadowRoot` and walks slotted content.
+- **Custom Elements:** Any element with a hyphen (`-`) in its tag name is treated as a component.
+- **Naming Convention:**
+  - `c-my-component` -> `myComponent` (`namespace: 'c'`).
+  - Managed package `ns-component-name` -> `ns/componentName` (`namespace: 'ns'`).
+- **Category Prefixes:**
+  - `c-` -> Custom LWC (org default namespace)
+  - `lightning-` -> Base Lightning components
+  - `force-`, `flexipage-`, `records-`, `forcegenerated-`, `runtime_` -> Standard Salesforce platform
+  - Other `<ns>-` -> Managed package component
+- **Aura Detection:** Aura components are non-custom elements identified by attributes such as `data-aura-class` and `data-aura-rendered-by`.
+- **Resilience & Isolation:** Avoid brittle CSS classes/internal hierarchy; keep all DOM assumptions isolated in `src/lib/dom/scanner.ts`.
+- **Security Runtimes:** Must work on both **Lightning Locker** and **Lightning Web Security (LWS)** orgs.
+- **Performance:** Debounce `MutationObserver` (~250 ms), avoid layout thrashing, cap recursion depth.
+
+## 2. Salesforce API Access Rules & Assumptions (from SPEC Section 7)
+- **Host Mapping:** UI runs on `*.lightning.force.com`; REST/Tooling APIs and the authoritative `sid` cookie belong to `*.my.salesforce.com`. Verify via `GET /services/data/`.
+- **Session:** Read `sid` (which may be `HttpOnly`) via `chrome.cookies` in the background service worker and pass as `Authorization: Bearer <sid>`.
+- **API Version:** Fetch latest version dynamically from `GET /services/data/`.
+- **UI API:** `GET /services/data/vXX.X/ui-api/record-ui/{recordId}` provides record, object info, layouts, and record type metadata.
+- **Tooling API (Layout):** `GET /services/data/vXX.X/tooling/query?q=SELECT+Id,Name+FROM+Layout+WHERE+Id='...'`.
+- **Tooling API (FlexiPage fallback):** Query `FlexiPage` filtered by object and show results as *candidates*.
+- **Caching:** Keyed by `(orgHost, objectApiName, recordTypeId, layoutId)`, TTL default 24 hours, clearable by user.
+- **Read-only:** Strictly `GET` only.
+
+## 3. FlexiPage Spike Protocol (from SPEC Section 8)
+1. Inspect live DOM of a Lightning record page for any FlexiPage API name / ID / template attributes.
+2. Inspect network responses on page load (temporary debug build) for page definition payloads.
+3. Test Tooling API queries on `FlexiPage` and assignment-related objects.
+4. Record each approach below with: **method, result, confidence (`high` / `medium` / `low`), limitations**.
+5. Ship the highest-confidence method, or honestly labelled *candidates* if exact resolution is unreliable.
+
+---
+
+## 4. Open Questions (Salesforce Assumptions to Verify)
+
+Every Salesforce assumption in `SPEC.md` is tracked here until verified against a live Salesforce org (and recorded with sanitized fixtures in `tests/fixtures/`).
+
+| # | Assumption / Question | How to Verify | Status | Finding |
+| --- | --- | --- | --- | --- |
+| Q1 | Do Lightning Experience pages under **Lightning Locker** expose open `shadowRoot` trees to a Chrome extension content script (isolated world)? | Load Phase 1 scanner on a Locker-enabled Developer Edition org and inspect discovered custom elements. | Open | Pending verification |
+| Q2 | Do Lightning Experience pages under **Lightning Web Security (LWS)** expose open `shadowRoot` trees identically, or do any components use closed shadow roots? | Test Phase 1 scanner on an LWS-enabled org and compare scanned tags vs DevTools Elements tree. | Open | Pending verification |
+| Q3 | Does walking `el.shadowRoot` plus `HTMLSlotElement.assignedElements()` capture all slotted custom components without duplicates or missed nodes? | Inspect nested `flexipage-*`, `records-*`, and custom wrapper components with slots in live DOM; save fixture. | Open | Pending verification |
+| Q4 | Do all org-local custom LWCs use `c-` and do managed package LWCs reliably use `<namespace>-<component-name>` in rendered DOM tags? | Inspect a page containing a managed package LWC (or synthetic/installed package) and check tag casing/prefix. | Open | Pending verification |
+| Q5 | Are all standard Salesforce platform components covered by `lightning-`, `force-`, `flexipage-`, `records-`, `forcegenerated-`, and `runtime_`, or do other internal prefixes appear (e.g., `one-`, `lst-`, `support-`, `ui-`, `wave-`)? | Capture full tag-prefix inventory from Account, Contact, Opportunity, Home, Setup, and List View pages. | Open | Pending verification |
+| Q6 | Does `runtime_` ever appear as a hyphenated custom element tag (since custom element tags require a `-`), and how are `runtime_*` tags formatted in practice? | Search live Lightning DOM for `runtime_` tag names / attributes. | Open | Pending verification |
+| Q7 | Are Aura components reliably identified via `data-aura-class` and `data-aura-rendered-by` without excessive noise from internal Aura wrapper divs? | Inspect Aura-heavy pages (e.g. Setup or Aura record components) and check what `data-aura-class` values represent meaningful components. | Open | Pending verification |
+| Q8 | Does `MutationObserver` on `document.body` / shadow roots fire cleanly on Lightning SPA navigation and dynamic tab switches when debounced at ~250 ms? | Navigate across records/tabs in Lightning without full reload and observe update timing and missed/late renders. | Open | Pending verification |
+| Q9 | What exact Lightning URL patterns exist for record pages, custom objects, list views, home pages, App Builder, and Setup pages (including `?` params and `/lightning/r/.../view`)? | Capture URLs across all page types in a Developer Edition org and sandbox; cover in `url.test.ts`. | Open | Pending verification |
+| Q10 | Does mapping `*.lightning.force.com` (including Enhanced Domains and sandbox domains like `*.sandbox.lightning.force.com`) to `*.my.salesforce.com` always resolve the valid API host? | Test host derivation and `GET /services/data/` on Developer Edition, Enhanced Domain, and Sandbox orgs. | Open | Pending verification |
+| Q11 | Does reading the `sid` cookie via `chrome.cookies` on `*.my.salesforce.com` work as `Authorization: Bearer <sid>` for REST, UI API, and Tooling API calls (including when multiple `sid` cookies exist)? | Test `session.ts` against a live org when logged in normally; verify cookie domain/path selection when multiple `sid` cookies are present. | Open | Pending verification |
+| Q12 | Does `GET /services/data/` succeed cleanly on `*.my.salesforce.com` and return the latest API version usable by both UI API and Tooling API? | Call `GET /services/data/` with and without `Authorization` header on a live org and inspect version list. | Open | Pending verification |
+| Q13 | What is the exact JSON structure of `GET /services/data/vXX.X/ui-api/record-ui/{recordId}` for record type (ID, name, developerName) and assigned page layout ID? | Call endpoint on Account/Contact/Opportunity (with and without multiple record types) and save sanitized fixture in `tests/fixtures/`. | Open | Pending verification |
+| Q14 | How does `/ui-api/record-ui/{recordId}` represent the `Master` record type or objects with no custom record types, and does `layoutId` always appear in `layouts[objectApiName]`? | Test on an object with only Master record type and an object with 2+ custom record types. | Open | Pending verification |
+| Q15 | Does `GET /services/data/vXX.X/tooling/query?q=SELECT+Id,Name+FROM+Layout+WHERE+Id='...'` work for standard users vs System Administrators, and what Salesforce permissions are required? | Test Tooling API `Layout` query with an Admin profile and check required permissions (`View Setup and Configuration`, `API Enabled`, etc.). | Open | Pending verification |
+| Q16 | (Phase 5) Does the live Lightning DOM expose any attribute or element containing the active `FlexiPage` API name or ID? | Inspect live DOM during `flexipage-spike`. | Open | Pending verification |
+| Q17 | (Phase 5) Do Lightning page load network responses expose the active `FlexiPage` developer name or ID reliably? | Inspect network responses in a temporary debug build during `flexipage-spike`. | Open | Pending verification |
+| Q18 | (Phase 5) Which Tooling API queries on `FlexiPage` (and assignment/override objects) work, what permissions do they need, and can they distinguish the active FlexiPage vs returning candidates? | Test Tooling API queries on `FlexiPage` filtered by object during `flexipage-spike`. | Open | Pending verification |
+
+---
+
+## 5. FlexiPage Spike Findings Log (Phase 5)
+
+*(To be populated during Phase 5 using the template in `.agent/skills/flexipage-spike/SKILL.md`.)*

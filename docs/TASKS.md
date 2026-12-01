@@ -1,0 +1,79 @@
+# Tasks: SF Page Inspector
+
+All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/workflows/new-feature.md` for each task and `.agent/workflows/phase-checkpoint.md` at the end of every phase.
+
+---
+
+## Phase 1: Scaffold and DOM Scanner
+- [ ] Initialize WXT + TypeScript (`strict: true`) + Preact project (`package.json`, `tsconfig.json`, `wxt.config.ts`)
+- [ ] Configure ESLint, Prettier, and Vitest (`npm test`, lint, type-check scripts)
+- [ ] Configure Chrome MV3 manifest in `wxt.config.ts` with minimal permissions (`cookies`, `sidePanel`, `storage`, `activeTab`, `scripting` and Salesforce host permissions only)
+- [ ] Configure side panel to open from toolbar icon on Salesforce domains only
+- [ ] Define core domain types in `src/types/index.ts` and initial typed messaging contract in `src/lib/messages.ts`
+- [ ] Implement `src/lib/dom/naming.ts` (`c-` custom LWC camelCase mapping, managed package `ns/componentName`, base/platform naming) with unit tests
+- [ ] Implement `src/lib/dom/categorize.ts` (`c-`, `lightning-`, `force-`, `flexipage-`, `records-`, `forcegenerated-`, `runtime_`, managed packages, Aura) with unit tests
+- [ ] Implement shadow-DOM-aware `src/lib/dom/scanner.ts` (open `shadowRoot` recursion, slotted content traversal, Aura attribute detection, recursion cap) with unit tests using sanitized DOM fixtures in `tests/fixtures/`
+- [ ] Wire `src/entrypoints/content.ts` and `src/entrypoints/sidepanel/` (`main.tsx`, `App.tsx`, `index.html`) to display a raw component list for the active tab
+- [ ] **Phase 1 Exit:** All unit tests, lint, and type-check pass
+- [ ] **Phase 1 Exit:** Component list renders accurately on a real Lightning record page
+
+---
+
+## Phase 2: Session, Record Context, and Record Type
+- [ ] Implement `src/lib/url.ts` to parse object API name, record ID, and page type from Lightning URLs (record pages, custom objects, Setup, App Builder, list views, home pages) with unit tests
+- [ ] Implement `src/lib/salesforce/session.ts` to map `*.lightning.force.com` -> `*.my.salesforce.com`, verify `/services/data/`, and read `sid` cookie in memory via `chrome.cookies`
+- [ ] Implement `src/lib/salesforce/client.ts` (read-only `GET` requests, dynamic latest API version from `/services/data/`, Bearer `sid` header, typed 401/403/404/network error handling) with unit tests
+- [ ] Implement `src/lib/salesforce/uiApi.ts` to call `ui-api/record-ui/{recordId}` and extract record type (ID, name, developer name), object info, and layout IDs; save sanitized JSON fixture to `tests/fixtures/` and write unit tests
+- [ ] Wire `GET_PAGE_CONTEXT` in `src/entrypoints/background.ts` and `src/lib/messages.ts`
+- [ ] Build `src/entrypoints/sidepanel/components/PageHeader.tsx` showing object API name, record ID, record type, and org host
+- [ ] Update `docs/SALESFORCE-NOTES.md` with verified host mapping, session, and UI API response findings
+- [ ] **Phase 2 Exit:** Unit tests pass with sanitized UI API fixtures
+- [ ] **Phase 2 Exit:** `PageHeader` displays accurate context on Account, Contact, Opportunity, and one custom object
+
+---
+
+## Phase 3: Page Layout Name
+- [ ] Extract assigned layout ID from the UI API `record-ui` response for the current record type and profile
+- [ ] Implement `src/lib/salesforce/tooling.ts` to resolve page layout name via `GET /tooling/query?q=SELECT+Id,Name+FROM+Layout+WHERE+Id='...'` with sanitized fixture and unit tests
+- [ ] Implement `src/lib/cache.ts` caching metadata by `(orgHost, objectApiName, recordTypeId, layoutId)` with timestamp and configurable TTL (default 24h), plus `CLEAR_CACHE` message support
+- [ ] Display the resolved page layout name clearly labelled in `PageHeader.tsx` (distinct from FlexiPage) and add a "Clear cache" control
+- [ ] **Phase 3 Exit:** Unit tests pass for Tooling API layout parsing and cache expiry/invalidation
+- [ ] **Phase 3 Exit:** Page layout name is accurate for two different record types on the same object
+
+---
+
+## Phase 4: Categorize, Search, Filter, Highlight, Export
+- [ ] Implement component grouping and duplicate collapsing with instance count badges
+- [ ] Build `src/entrypoints/sidepanel/components/FilterBar.tsx` with search input and category filter chips (`Custom LWC`, `Managed Package`, `Standard Salesforce`, `Aura`, `Other`) plus counts
+- [ ] Build `src/entrypoints/sidepanel/components/ComponentList.tsx` and `ComponentRow.tsx` with escaped rendering and copy-component-name action
+- [ ] Implement `src/lib/dom/highlight.ts` and `HIGHLIGHT` / `CLEAR_HIGHLIGHT` handlers: hover a row in the side panel to outline the element on the page, click to scroll it into view
+- [ ] Build `src/entrypoints/sidepanel/components/ExportButton.tsx` to export page anatomy report as JSON and Markdown (metadata only, zero session data or record field values)
+- [ ] Add debounced (~250 ms) `MutationObserver` in `content.ts` pushing `COMPONENTS_UPDATED` to the side panel
+- [ ] Handle Lightning SPA navigation in `background.ts` / `content.ts` so context and component list update automatically without a reload
+- [ ] **Phase 4 Exit:** Unit tests pass for filtering, grouping, highlighting helpers, and JSON/Markdown exports
+- [ ] **Phase 4 Exit:** Component list and header update correctly when navigating between records without a reload
+
+---
+
+## Phase 5: FlexiPage Spike and Implementation
+- [ ] Run `.agent/skills/flexipage-spike/SKILL.md`: inspect live DOM for FlexiPage attributes/elements
+- [ ] Run `.agent/skills/flexipage-spike/SKILL.md`: inspect network responses (temporary debug build) for page definition and FlexiPage name
+- [ ] Run `.agent/skills/flexipage-spike/SKILL.md`: test Tooling API queries on `FlexiPage` and assignment-related objects
+- [ ] Document every evaluated FlexiPage approach in `docs/SALESFORCE-NOTES.md` (method, result, confidence `high`/`medium`/`low`, limitations)
+- [ ] Implement the highest-confidence FlexiPage resolution method in `src/lib/salesforce/tooling.ts` / `background.ts` (or `FlexiPage` candidates fallback clearly labelled as *candidates*)
+- [ ] Display FlexiPage name or clearly labelled *candidates* in `PageHeader.tsx` (never presenting a guess as fact) with unit tests
+- [ ] **Phase 5 Exit:** Documented FlexiPage method with confidence level in `docs/SALESFORCE-NOTES.md`
+- [ ] **Phase 5 Exit:** FlexiPage status shown honestly in the UI
+
+---
+
+## Phase 6: Hardening and Release Prep
+- [ ] Implement explicit UI error states: not logged in, session expired (`401`), insufficient permissions (`403`), not found (`404`), API version mismatch, network failure, and non-Salesforce tab
+- [ ] Implement polished empty and loading states plus light/dark theme styling via CSS variables and `prefers-color-scheme`
+- [ ] Complete accessibility pass (keyboard navigation, focus rings, ARIA labels, contrast ratios)
+- [ ] Implement Playwright E2E tests in `tests/e2e/` loading the unpacked extension (using env-var credentials for live org tests)
+- [ ] Run `.agent/workflows/release-check.md` (production build, security/permissions audit against `02-extension-security.md`, clean Chrome profile test, zero session data in logs/exports)
+- [ ] Create Chrome Web Store assets checklist and privacy statement draft
+- [ ] Update `README.md` with install (unpacked), usage, and known limitations
+- [ ] Bump version to `0.1.0`, update changelog/docs, and create git tag `v0.1.0`
+- [ ] **Phase 6 Exit:** All unit tests, E2E tests, lint, type-check, and security checks pass; `v0.1.0` tagged

@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Build & WXT outputs
+.wxt/
+.output/
+dist/
+coverage/
+
+# Environment & local secrets (never commit Salesforce org credentials)
+.env
+.env.*
+!.env.example
+
+# Test artifacts
+playwright-report/
+test-results/
+
+# OS / Editor
+.DS_Store
+*.log
