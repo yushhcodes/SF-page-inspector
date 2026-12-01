@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { isScanResult, parseExtensionMessage, parseResultResponse } from '@/lib/messages';
+
+describe('parseExtensionMessage', () => {
+  it('accepts valid messages', () => {
+    expect(parseExtensionMessage({ type: 'GET_COMPONENTS' })).toEqual({
+      ok: true,
+      data: { type: 'GET_COMPONENTS' },
+    });
+
+    expect(
+      parseExtensionMessage({
+        type: 'HIGHLIGHT',
+        payload: { componentId: 'comp-1' },
+      }),
+    ).toEqual({
+      ok: true,
+      data: { type: 'HIGHLIGHT', payload: { componentId: 'comp-1' } },
+    });
+
+    expect(
+      parseExtensionMessage({
+        type: 'GET_PAGE_CONTEXT',
+        payload: { tabUrl: 'https://example.lightning.force.com/lightning/page/home' },
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        type: 'GET_PAGE_CONTEXT',
+        payload: { tabUrl: 'https://example.lightning.force.com/lightning/page/home' },
+      },
+    });
+  });
+
+  it('rejects null, primitives, unknown types, and malformed payloads', () => {
+    expect(parseExtensionMessage(null).ok).toBe(false);
+    expect(parseExtensionMessage('GET_COMPONENTS').ok).toBe(false);
+    expect(parseExtensionMessage({ type: 'UNKNOWN_TYPE' }).ok).toBe(false);
+    expect(parseExtensionMessage({ type: 'HIGHLIGHT', payload: { componentId: 123 } }).ok).toBe(
+      false,
+    );
+    expect(parseExtensionMessage({ type: 'GET_PAGE_CONTEXT' }).ok).toBe(false);
+  });
+});
+
+describe('parseResultResponse', () => {
+  it('validates typed success and error envelopes', () => {
+    const validScan = {
+      ok: true,
+      data: {
+        url: 'https://example.lightning.force.com',
+        scannedAt: 1700000000000,
+        truncated: false,
+        components: [],
+      },
+    };
+    expect(parseResultResponse(validScan, isScanResult)).toEqual(validScan);
+
+    const validError = {
+      ok: false,
+      error: {
+        code: 'CONTENT_UNAVAILABLE',
+        message: 'Tab is not ready.',
+      },
+    };
+    expect(parseResultResponse(validError, isScanResult)).toEqual(validError);
+  });
+
+  it('rejects malformed envelopes or schema mismatches', () => {
+    expect(parseResultResponse({ ok: true, data: { bad: true } }, isScanResult).ok).toBe(false);
+    expect(parseResultResponse({ ok: false, error: { code: 'NOPE' } }, isScanResult).ok).toBe(
+      false,
+    );
+    expect(parseResultResponse('invalid', isScanResult).ok).toBe(false);
+  });
+});

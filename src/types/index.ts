@@ -1,10 +1,5 @@
 export type ComponentCategory =
-  | 'custom_lwc'
-  | 'managed_package'
-  | 'base_lwc'
-  | 'platform'
-  | 'aura'
-  | 'other';
+  'custom_lwc' | 'managed_package' | 'base_lwc' | 'platform' | 'aura' | 'other';
 
 export type ComponentKind = 'lwc' | 'aura' | 'custom_element';
 

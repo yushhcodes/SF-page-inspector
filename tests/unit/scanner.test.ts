@@ -1,0 +1,121 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { scanDocument, scanDom } from '@/lib/dom/scanner';
+
+const FIXTURE_HTML = readFileSync(
+  resolve(__dirname, '../fixtures/lightning-record-page.html'),
+  'utf-8',
+);
+
+describe('scanDocument', () => {
+  it('scans sanitized Lightning record page HTML fixture', () => {
+    document.body.innerHTML = FIXTURE_HTML;
+
+    const result = scanDocument(
+      document.body,
+      'https://example.lightning.force.com/lightning/r/Account/001000000000001AAA/view',
+    );
+
+    const names = result.components.map((c) => c.displayName);
+    expect(names).toContain('accountHealthBanner');
+    expect(names).toContain('acme/timelineWidget');
+    expect(names).toContain('lightning/button');
+    expect(names).toContain('force/highlights2');
+    expect(names).toContain('flexipage/component2');
+    expect(names).toContain('records/lwcHighlightsPanel');
+    expect(names).toContain('runtime_sales_activities/activityPanel');
+    expect(names).toContain('forceChatterFeed');
+
+    // Internal span with only data-aura-rendered-by inside data-aura-class parent is not duplicated
+    const auraItems = result.components.filter((c) => c.category === 'aura');
+    expect(auraItems).toHaveLength(1);
+    expect(result.truncated).toBe(false);
+  });
+
+  it('recurses into open shadowRoot trees and marks shadow components', () => {
+    document.body.innerHTML = '';
+    const host = document.createElement('c-outer-shell');
+    const shadow = host.attachShadow({ mode: 'open' });
+    const inner = document.createElement('c-inner-card');
+    const nestedShadow = inner.attachShadow({ mode: 'open' });
+    const btn = document.createElement('lightning-button');
+    nestedShadow.appendChild(btn);
+    shadow.appendChild(inner);
+    document.body.appendChild(host);
+
+    const { result, elementsById } = scanDom(
+      document.body,
+      'https://example.lightning.force.com/lightning/page/home',
+    );
+
+    expect(result.components).toHaveLength(3);
+    expect(result.components[0]).toMatchObject({
+      displayName: 'outerShell',
+      inShadowDom: false,
+      category: 'custom_lwc',
+    });
+    expect(result.components[1]).toMatchObject({
+      displayName: 'innerCard',
+      inShadowDom: true,
+      category: 'custom_lwc',
+    });
+    expect(result.components[2]).toMatchObject({
+      displayName: 'lightning/button',
+      inShadowDom: true,
+      category: 'base_lwc',
+    });
+    const btnComponent = result.components[2];
+    expect(btnComponent).toBeDefined();
+    if (btnComponent !== undefined) {
+      expect(elementsById.get(btnComponent.id)).toBe(btn);
+    }
+  });
+
+  it('walks slotted elements without duplicating visited nodes', () => {
+    document.body.innerHTML = '';
+    const host = document.createElement('flexipage-card');
+    const shadow = host.attachShadow({ mode: 'open' });
+    const slot = document.createElement('slot');
+    shadow.appendChild(slot);
+
+    const slottedChild = document.createElement('c-slotted-widget');
+    host.appendChild(slottedChild);
+    document.body.appendChild(host);
+
+    const result = scanDocument(
+      document.body,
+      'https://example.lightning.force.com/lightning/page/home',
+    );
+
+    const slottedMatches = result.components.filter((c) => c.displayName === 'slottedWidget');
+    expect(slottedMatches).toHaveLength(1);
+  });
+
+  it('detects standalone Aura nodes marked with data-aura-rendered-by', () => {
+    document.body.innerHTML = '<div data-aura-rendered-by="88:0"></div>';
+    const result = scanDocument(
+      document.body,
+      'https://example.lightning.force.com/lightning/page/home',
+    );
+
+    expect(result.components).toHaveLength(1);
+    expect(result.components[0]).toMatchObject({
+      category: 'aura',
+      kind: 'aura',
+      displayName: 'Aura (88:0)',
+    });
+  });
+
+  it('caps traversal at maxComponents and marks truncated', () => {
+    document.body.innerHTML = '<c-one></c-one><c-two></c-two><c-three></c-three><c-four></c-four>';
+    const result = scanDocument(
+      document.body,
+      'https://example.lightning.force.com/lightning/page/home',
+      { maxComponents: 2 },
+    );
+
+    expect(result.components).toHaveLength(2);
+    expect(result.truncated).toBe(true);
+  });
+});
