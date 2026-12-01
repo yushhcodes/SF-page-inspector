@@ -17,19 +17,19 @@ A read-only Chrome extension (Manifest V3) built with WXT, TypeScript, and Preac
 - **Tooling:** ESLint, Prettier, npm
 
 ## Project Status
-**Phase 0 (Foundation) complete.** Documentation, rules, skills, workflows, and the repository skeleton are in place. Feature implementation begins in Phase 1.
+**Phase 1 (Scaffold & DOM Scanner) implemented.** WXT + TypeScript + Preact scaffold, minimal MV3 manifest, domain-gated side panel, typed messaging, and shadow-DOM-aware component scanner (`naming.ts`, `categorize.ts`, `scanner.ts`) are implemented and unit-tested.
 
-## Planned Setup & Development Steps (Phase 1+)
-> Note: `package.json` and build scripts are initialized in Phase 1.
-
-Once Phase 1 is complete:
+## Setup & Development
 1. Install dependencies:
    ```bash
    npm install
    ```
-2. Run unit tests:
+2. Run unit tests, lint, type-check, and production build:
    ```bash
    npm test
+   npm run lint
+   npm run typecheck
+   npm run build
    ```
 3. Run development build:
    ```bash
@@ -38,7 +38,7 @@ Once Phase 1 is complete:
 4. Load the unpacked extension in Chrome:
    - Open `chrome://extensions`
    - Enable **Developer mode**
-   - Click **Load unpacked** and select the generated WXT build directory (`.output/chrome-mv3`)
+   - Click **Load unpacked** and select `.output/chrome-mv3`
 
 ## Security & Privacy Principles
 - **Strictly read-only:** Never writes metadata or record data to Salesforce (`GET` requests only).

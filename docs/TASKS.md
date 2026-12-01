@@ -5,17 +5,17 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 ---
 
 ## Phase 1: Scaffold and DOM Scanner
-- [ ] Initialize WXT + TypeScript (`strict: true`) + Preact project (`package.json`, `tsconfig.json`, `wxt.config.ts`)
-- [ ] Configure ESLint, Prettier, and Vitest (`npm test`, lint, type-check scripts)
-- [ ] Configure Chrome MV3 manifest in `wxt.config.ts` with minimal permissions (`cookies`, `sidePanel`, `storage`, `activeTab`, `scripting` and Salesforce host permissions only)
-- [ ] Configure side panel to open from toolbar icon on Salesforce domains only
-- [ ] Define core domain types in `src/types/index.ts` and initial typed messaging contract in `src/lib/messages.ts`
-- [ ] Implement `src/lib/dom/naming.ts` (`c-` custom LWC camelCase mapping, managed package `ns/componentName`, base/platform naming) with unit tests
-- [ ] Implement `src/lib/dom/categorize.ts` (`c-`, `lightning-`, `force-`, `flexipage-`, `records-`, `forcegenerated-`, `runtime_`, managed packages, Aura) with unit tests
-- [ ] Implement shadow-DOM-aware `src/lib/dom/scanner.ts` (open `shadowRoot` recursion, slotted content traversal, Aura attribute detection, recursion cap) with unit tests using sanitized DOM fixtures in `tests/fixtures/`
-- [ ] Wire `src/entrypoints/content.ts` and `src/entrypoints/sidepanel/` (`main.tsx`, `App.tsx`, `index.html`) to display a raw component list for the active tab
-- [ ] **Phase 1 Exit:** All unit tests, lint, and type-check pass
-- [ ] **Phase 1 Exit:** Component list renders accurately on a real Lightning record page
+- [x] Initialize WXT + TypeScript (`strict: true`) + Preact project (`package.json`, `tsconfig.json`, `wxt.config.ts`)
+- [x] Configure ESLint, Prettier, and Vitest (`npm test`, lint, type-check scripts)
+- [x] Configure Chrome MV3 manifest in `wxt.config.ts` with minimal permissions (`cookies`, `sidePanel`, `storage`, `activeTab`, `scripting` and Salesforce host permissions only)
+- [x] Configure side panel to open from toolbar icon on Salesforce domains only
+- [x] Define core domain types in `src/types/index.ts` and initial typed messaging contract in `src/lib/messages.ts`
+- [x] Implement `src/lib/dom/naming.ts` (`c-` custom LWC camelCase mapping, managed package `ns/componentName`, base/platform naming) with unit tests
+- [x] Implement `src/lib/dom/categorize.ts` (`c-`, `lightning-`, `force-`, `flexipage-`, `records-`, `forcegenerated-`, `runtime_`, managed packages, Aura) with unit tests
+- [x] Implement shadow-DOM-aware `src/lib/dom/scanner.ts` (open `shadowRoot` recursion, slotted content traversal, Aura attribute detection, recursion cap) with unit tests using sanitized DOM fixtures in `tests/fixtures/`
+- [x] Wire `src/entrypoints/content.ts` and `src/entrypoints/sidepanel/` (`main.tsx`, `App.tsx`, `index.html`) to display a raw component list for the active tab
+- [x] **Phase 1 Exit:** All unit tests, lint, and type-check pass
+- [ ] **Phase 1 Exit:** Component list renders accurately on a real Lightning record page *(requires manual unpacked load in Chrome on a live Salesforce org)*
 
 ---
 
