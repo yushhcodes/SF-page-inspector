@@ -33,12 +33,12 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 ---
 
 ## Phase 3: Page Layout Name
-- [ ] Extract assigned layout ID from the UI API `record-ui` response for the current record type and profile
-- [ ] Implement `src/lib/salesforce/tooling.ts` to resolve page layout name via `GET /tooling/query?q=SELECT+Id,Name+FROM+Layout+WHERE+Id='...'` with sanitized fixture and unit tests
-- [ ] Implement `src/lib/cache.ts` caching metadata by `(orgHost, objectApiName, recordTypeId, layoutId)` with timestamp and configurable TTL (default 24h), plus `CLEAR_CACHE` message support
-- [ ] Display the resolved page layout name clearly labelled in `PageHeader.tsx` (distinct from FlexiPage) and add a "Clear cache" control
-- [ ] **Phase 3 Exit:** Unit tests pass for Tooling API layout parsing and cache expiry/invalidation
-- [ ] **Phase 3 Exit:** Page layout name is accurate for two different record types on the same object
+- [x] Extract assigned layout ID from the UI API `record-ui` response for the current record type and profile
+- [x] Implement `src/lib/salesforce/tooling.ts` to resolve page layout name via `GET /tooling/query?q=SELECT+Id,Name+FROM+Layout+WHERE+Id='...'` with sanitized fixture and unit tests
+- [x] Implement `src/lib/cache.ts` caching metadata by `(orgHost, objectApiName, recordTypeId, layoutId)` with timestamp and configurable TTL (default 24h), plus `CLEAR_CACHE` message support
+- [x] Display the resolved page layout name clearly labelled in `PageHeader.tsx` (distinct from FlexiPage) and add a "Clear cache" control
+- [x] **Phase 3 Exit:** Unit tests pass for Tooling API layout parsing and cache expiry/invalidation
+- [ ] **Phase 3 Exit:** Page layout name is accurate for two different record types on the same object *(unit-tested with dual-record-type UI API + Tooling API fixtures; live org verification pending Developer Edition org)*
 
 ---
 
