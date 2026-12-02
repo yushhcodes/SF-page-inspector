@@ -56,14 +56,14 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 ---
 
 ## Phase 5: FlexiPage Spike and Implementation
-- [ ] Run `.agent/skills/flexipage-spike/SKILL.md`: inspect live DOM for FlexiPage attributes/elements
-- [ ] Run `.agent/skills/flexipage-spike/SKILL.md`: inspect network responses (temporary debug build) for page definition and FlexiPage name
-- [ ] Run `.agent/skills/flexipage-spike/SKILL.md`: test Tooling API queries on `FlexiPage` and assignment-related objects
-- [ ] Document every evaluated FlexiPage approach in `docs/SALESFORCE-NOTES.md` (method, result, confidence `high`/`medium`/`low`, limitations)
-- [ ] Implement the highest-confidence FlexiPage resolution method in `src/lib/salesforce/tooling.ts` / `background.ts` (or `FlexiPage` candidates fallback clearly labelled as *candidates*)
-- [ ] Display FlexiPage name or clearly labelled *candidates* in `PageHeader.tsx` (never presenting a guess as fact) with unit tests
-- [ ] **Phase 5 Exit:** Documented FlexiPage method with confidence level in `docs/SALESFORCE-NOTES.md`
-- [ ] **Phase 5 Exit:** FlexiPage status shown honestly in the UI
+- [ ] Run `.agent/skills/flexipage-spike/SKILL.md`: inspect live DOM for FlexiPage attributes/elements *(requires live Salesforce org)*
+- [ ] Run `.agent/skills/flexipage-spike/SKILL.md`: inspect network responses (temporary debug build) for page definition and FlexiPage name *(requires live Salesforce org)*
+- [ ] Run `.agent/skills/flexipage-spike/SKILL.md`: test Tooling API queries on `FlexiPage` and assignment-related objects *(schema verified via Salesforce docs; live org query execution pending)*
+- [x] Document every evaluated FlexiPage approach in `docs/SALESFORCE-NOTES.md` (method, result, confidence `high`/`medium`/`low`, limitations)
+- [x] Implement the highest-confidence FlexiPage resolution method in `src/lib/salesforce/tooling.ts` / `background.ts` (or `FlexiPage` candidates fallback clearly labelled as *candidates*)
+- [x] Display FlexiPage name or clearly labelled *candidates* in `PageHeader.tsx` (never presenting a guess as fact) with unit tests
+- [x] **Phase 5 Exit:** Documented FlexiPage method with confidence level in `docs/SALESFORCE-NOTES.md`
+- [x] **Phase 5 Exit:** FlexiPage status shown honestly in the UI
 
 ---
 

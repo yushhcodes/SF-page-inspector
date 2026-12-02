@@ -60,12 +60,31 @@ Every Salesforce assumption in `SPEC.md` is tracked here until verified against 
 | Q13 | What is the exact JSON structure of `GET /services/data/vXX.X/ui-api/record-ui/{recordId}` for record type (ID, name, developerName) and assigned page layout ID? | Call endpoint on Account/Contact/Opportunity (with and without multiple record types) and save sanitized fixture in `tests/fixtures/`. | Open | `parseRecordUiResponse` implemented against sanitized fixtures (`record-ui-account.json`, `record-ui-master.json`) matching 15/18-char IDs and discarding `fields`; live org verification of `developerName` presence in `recordTypeInfos` pending. |
 | Q14 | How does `/ui-api/record-ui/{recordId}` represent the `Master` record type or objects with no custom record types, and does `layoutId` always appear in `layouts[objectApiName]`? | Test on an object with only Master record type and an object with 2+ custom record types. | Open | Implemented fallback to `012000000000000AAA` (`Master`) and layout mode fallbacks in `uiApi.ts`; live verification pending. |
 | Q15 | Does `GET /services/data/vXX.X/tooling/query?q=SELECT+Id,Name+FROM+Layout+WHERE+Id='...'` work for standard users vs System Administrators, and what Salesforce permissions are required? | Test Tooling API `Layout` query with an Admin profile and check required permissions (`View Setup and Configuration`, `API Enabled`, etc.). | Open | `fetchLayoutName` & `parseToolingLayoutResponse` implemented in `src/lib/salesforce/tooling.ts` against sanitized fixture `tests/fixtures/tooling-layout.json`; `403` errors degrade gracefully in `background.ts` while retaining `layoutId` from UI API. Live permission testing pending. |
-| Q16 | (Phase 5) Does the live Lightning DOM expose any attribute or element containing the active `FlexiPage` API name or ID? | Inspect live DOM during `flexipage-spike`. | Open | Pending verification |
-| Q17 | (Phase 5) Do Lightning page load network responses expose the active `FlexiPage` developer name or ID reliably? | Inspect network responses in a temporary debug build during `flexipage-spike`. | Open | Pending verification |
-| Q18 | (Phase 5) Which Tooling API queries on `FlexiPage` (and assignment/override objects) work, what permissions do they need, and can they distinguish the active FlexiPage vs returning candidates? | Test Tooling API queries on `FlexiPage` filtered by object during `flexipage-spike`. | Open | Pending verification |
+| Q16 | (Phase 5) Does the live Lightning DOM expose any attribute or element containing the active `FlexiPage` API name or ID? | Inspect live DOM during `flexipage-spike`. | Open | Live DOM inspection blocked in headless environment (no org credentials); DOM wrapper heuristics rated `low` confidence and not relied upon as definite. |
+| Q17 | (Phase 5) Do Lightning page load network responses expose the active `FlexiPage` developer name or ID reliably? | Inspect network responses in a temporary debug build during `flexipage-spike`. | Open | Live network inspection not run (no org access); intercepting internal Aura payloads in production also conflicts with `02-extension-security.md` minimal permissions/stability. |
+| Q18 | (Phase 5) Which Tooling API queries on `FlexiPage` (and assignment/override objects) work, what permissions do they need, and can they distinguish the active FlexiPage vs returning candidates? | Test Tooling API queries on `FlexiPage` filtered by object during `flexipage-spike`. | Partially Verified (Docs) | Verified via Salesforce Tooling API documentation that `FlexiPage` exposes `Id`, `DeveloperName`, `MasterLabel`, `Type='RecordPage'`, and `EntityDefinitionId` (object API name for standard objects, `EntityDefinition.DurableId` for custom objects). Implemented in `tooling.ts` as **candidates**; live org execution pending. |
 
 ---
 
 ## 5. FlexiPage Spike Findings Log (Phase 5)
 
-*(To be populated during Phase 5 using the template in `.agent/skills/flexipage-spike/SKILL.md`.)*
+### FlexiPage Method: Live DOM Attribute / Wrapper Tag Inspection
+- **Method:** Inspect rendered Lightning record page DOM (`one-record-home-flexipage2`, `flexipage-*`, `forcegenerated-flexipage_*`) for active FlexiPage API name or ID.
+- **Result:** Not tested against a live org in this headless workspace (no Developer Edition org credentials available). Based on documented LWC/Lightning DOM architecture, wrapper tags are internal implementation details subject to change without notice.
+- **Confidence:** `low`
+- **Limitations:** No live verification yet; Salesforce explicitly warns against relying on internal DOM structures; cannot reliably reflect App/RecordType/Profile overrides across releases or Locker/LWS boundaries.
+- **Decision:** Rejected as an authoritative detection method.
+
+### FlexiPage Method: Page-Load Network Payload Interception
+- **Method:** Inspect Aura / UI API network payloads on page load for internal FlexiPage definition metadata.
+- **Result:** Not tested against a live org in this headless workspace.
+- **Confidence:** `low`
+- **Limitations:** Relies on undocumented internal Aura transport formats, misses client-cached SPA navigations, and production interception would require intrusive page-world hooks or broader permissions contrary to `02-extension-security.md`.
+- **Decision:** Rejected for production implementation.
+
+### FlexiPage Method: Tooling API `FlexiPage` Query (Candidates Fallback)
+- **Method:** `GET /services/data/vXX.X/tooling/query?q=SELECT+Id,DeveloperName,MasterLabel+FROM+FlexiPage+WHERE+Type='RecordPage'+AND+EntityDefinitionId='...'` (resolving `EntityDefinition.DurableId` via `QualifiedApiName` first for custom `__c`/namespaced objects).
+- **Result:** Tooling API schema verified against Salesforce Developer Documentation (`FlexiPage` + `EntityDefinition`); implemented and unit-tested against sanitized fixtures (`tooling-flexipage.json`, `tooling-entity-definition.json`). Live org query verification pending.
+- **Confidence:** `medium` (as a **candidates** list) / `low` (for single exact assignment, since `FlexiPage` alone does not encode active App + RecordType + Profile assignment precedence and an org may have inactive or multiple RecordPages per object).
+- **Limitations:** Requires Tooling API read permissions (`View Setup and Configuration` / `API Enabled`); lists all `RecordPage` FlexiPages for the object rather than proving which single page is active.
+- **Decision:** **Adopted (Candidates Approach)** — implemented in `src/lib/salesforce/tooling.ts`, cached in `src/lib/cache.ts`, and displayed in `PageHeader.tsx` and exports strictly under a **Candidates (unconfirmed)** label.
