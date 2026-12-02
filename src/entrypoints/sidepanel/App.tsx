@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { PageHeader } from '@/entrypoints/sidepanel/components/PageHeader';
 import { getCategoryLabel } from '@/lib/dom/categorize';
-import { isPageContext, isScanResult, parseResultResponse } from '@/lib/messages';
+import { isAckData, isPageContext, isScanResult, parseResultResponse } from '@/lib/messages';
 import { isSalesforceUrl } from '@/lib/url';
 import type { PageContext, ScanResult } from '@/types';
 
@@ -78,6 +78,7 @@ export function App() {
   const [componentsState, setComponentsState] = useState<ComponentsState>({ status: 'loading' });
   const [pageContext, setPageContext] = useState<PageContext | null>(null);
   const [contextLoading, setContextLoading] = useState<boolean>(true);
+  const [cacheNotice, setCacheNotice] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     setComponentsState({ status: 'loading' });
@@ -87,6 +88,22 @@ export function App() {
     setPageContext(snapshot.pageContext);
     setContextLoading(snapshot.contextLoading);
   }, []);
+
+  const clearCache = useCallback(async () => {
+    setCacheNotice(null);
+    try {
+      const raw: unknown = await chrome.runtime.sendMessage({ type: 'CLEAR_CACHE' });
+      const parsed = parseResultResponse(raw, isAckData);
+      if (parsed.ok) {
+        setCacheNotice('Cache cleared');
+        await refresh();
+      } else {
+        setCacheNotice(parsed.error.message);
+      }
+    } catch {
+      setCacheNotice('Failed to clear cache.');
+    }
+  }, [refresh]);
 
   useEffect(() => {
     void refresh();
@@ -99,15 +116,32 @@ export function App() {
           <h1 class="panel-title">SF Page Inspector</h1>
           <p class="panel-subtitle">Lightning page anatomy</p>
         </div>
-        <button
-          type="button"
-          class="btn"
-          onClick={() => void refresh()}
-          disabled={componentsState.status === 'loading'}
-        >
-          {componentsState.status === 'loading' ? 'Scanning…' : 'Rescan'}
-        </button>
+        <div class="header-actions">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            onClick={() => void clearCache()}
+            disabled={contextLoading}
+            title="Clear cached layout metadata"
+          >
+            Clear cache
+          </button>
+          <button
+            type="button"
+            class="btn"
+            onClick={() => void refresh()}
+            disabled={componentsState.status === 'loading'}
+          >
+            {componentsState.status === 'loading' ? 'Scanning…' : 'Rescan'}
+          </button>
+        </div>
       </header>
+
+      {cacheNotice !== null && (
+        <div class="cache-notice" role="status">
+          {cacheNotice}
+        </div>
+      )}
 
       <PageHeader context={pageContext} loading={contextLoading} />
 

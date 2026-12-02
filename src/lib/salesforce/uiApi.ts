@@ -68,6 +68,24 @@ function extractLayoutIdFromNode(node: unknown): string | null {
   return null;
 }
 
+function findRecordTypeLayoutNode(
+  objectLayouts: Record<string, unknown>,
+  recordTypeId: string,
+): unknown {
+  if (objectLayouts[recordTypeId] !== undefined) {
+    return objectLayouts[recordTypeId];
+  }
+
+  const targetPrefix = recordTypeId.slice(0, 15).toLowerCase();
+  for (const [key, value] of Object.entries(objectLayouts)) {
+    if (key.slice(0, 15).toLowerCase() === targetPrefix) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
+
 function extractLayoutId(
   layoutsMap: unknown,
   objectApiName: string,
@@ -82,7 +100,7 @@ function extractLayoutId(
     return null;
   }
 
-  const byRecordType = objectLayouts[recordTypeId];
+  const byRecordType = findRecordTypeLayoutNode(objectLayouts, recordTypeId);
   const direct = extractLayoutIdFromNode(byRecordType);
   if (direct !== null) {
     return direct;

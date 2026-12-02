@@ -130,6 +130,12 @@ body {
   color: var(--text-muted);
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .btn {
   padding: 6px 10px;
   border: 1px solid var(--accent);
@@ -140,6 +146,20 @@ body {
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.btn-secondary {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.cache-notice {
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
 }
 
 .btn:disabled {

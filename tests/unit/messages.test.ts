@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isAckData,
   isPageContext,
   isScanResult,
   parseExtensionMessage,
@@ -100,6 +101,14 @@ describe('parseResultResponse', () => {
 
     expect(parseResultResponse(validContext, isPageContext)).toEqual(validContext);
     expect(parseResultResponse({ ok: true, data: { orgHost: 'x' } }, isPageContext).ok).toBe(false);
+  });
+
+  it('validates CLEAR_CACHE AckResponse payloads', () => {
+    expect(parseResultResponse({ ok: true, data: { ok: true } }, isAckData)).toEqual({
+      ok: true,
+      data: { ok: true },
+    });
+    expect(parseResultResponse({ ok: true, data: { ok: false } }, isAckData).ok).toBe(false);
   });
 
   it('rejects malformed envelopes or schema mismatches', () => {

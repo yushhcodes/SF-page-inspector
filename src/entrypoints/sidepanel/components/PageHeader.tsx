@@ -75,8 +75,30 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
         </div>
 
         <div class="context-item">
-          <dt>Page Layout (fields &amp; buttons)</dt>
-          <dd class="mono">{context.layoutName ?? context.layoutId ?? '—'}</dd>
+          <dt>Page Layout (controls fields, related lists &amp; buttons)</dt>
+          <dd>
+            {context.layoutName !== null ? (
+              <span>
+                <strong>{context.layoutName}</strong>
+                {context.layoutId !== null ? (
+                  <span class="context-sub mono"> · {context.layoutId}</span>
+                ) : null}
+              </span>
+            ) : context.layoutId !== null ? (
+              <span class="mono">{context.layoutId}</span>
+            ) : (
+              '—'
+            )}
+          </dd>
+        </div>
+
+        <div class="context-item">
+          <dt>Lightning Record Page / FlexiPage (controls components)</dt>
+          <dd class="context-sub">
+            {context.flexiPage.status === 'resolved' && context.flexiPage.name !== null
+              ? context.flexiPage.name
+              : 'Detection implemented in Phase 5'}
+          </dd>
         </div>
       </dl>
 

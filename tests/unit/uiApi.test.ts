@@ -58,6 +58,47 @@ describe('parseRecordUiResponse', () => {
     });
   });
 
+  it('distinguishes layoutIds for two different record types on the same object', () => {
+    const dualRtPayload = {
+      layouts: {
+        Account: {
+          '012000000000001AAA': { Full: { View: { id: '00h000000000001AAA' } } },
+          '012000000000002AAA': { Full: { View: { id: '00h000000000099AAA' } } },
+        },
+      },
+      objectInfos: {
+        Account: {
+          apiName: 'Account',
+          recordTypeInfos: {
+            '012000000000001AAA': {
+              name: 'Enterprise',
+              developerName: 'Enterprise',
+              master: false,
+            },
+            '012000000000002AAA': { name: 'Partner', developerName: 'Partner', master: false },
+          },
+        },
+      },
+      records: {
+        '001000000000001AAA': {
+          apiName: 'Account',
+          id: '001000000000001AAA',
+          recordTypeId: '012000000000001AAA',
+        },
+        '001000000000002AAA': {
+          apiName: 'Account',
+          id: '001000000000002AAA',
+          recordTypeId: '012000000000002AAA',
+        },
+      },
+    };
+
+    const first = parseRecordUiResponse(dualRtPayload, '001000000000001AAA');
+    const second = parseRecordUiResponse(dualRtPayload, '001000000000002AAA');
+    expect(first.ok && first.data.layoutId).toBe('00h000000000001AAA');
+    expect(second.ok && second.data.layoutId).toBe('00h000000000099AAA');
+  });
+
   it('returns NOT_FOUND when target record is absent from payload', () => {
     const result = parseRecordUiResponse(ACCOUNT_FIXTURE, '001000000000999AAA');
     expect(result.ok).toBe(false);

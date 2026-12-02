@@ -1,5 +1,12 @@
-import { parseExtensionMessage, type GetPageContextResponse } from '@/lib/messages';
+import { clearMetadataCache, getCachedLayoutMetadata, setCachedLayoutMetadata } from '@/lib/cache';
+import {
+  parseExtensionMessage,
+  type AckResponse,
+  type GetPageContextResponse,
+} from '@/lib/messages';
+import { clearApiVersionCache } from '@/lib/salesforce/client';
 import { resolveApiHost, resolveSalesforceSession } from '@/lib/salesforce/session';
+import { fetchLayoutName } from '@/lib/salesforce/tooling';
 import { fetchRecordContext } from '@/lib/salesforce/uiApi';
 import { isSalesforceUrl, parseLightningUrl } from '@/lib/url';
 import type { PageContext } from '@/types';
@@ -86,18 +93,81 @@ async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse>
     };
   }
 
+  const {
+    objectApiName: resolvedObject,
+    recordId: resolvedId,
+    recordType,
+    layoutId,
+  } = recordResult.data;
+
+  let layoutName: string | null = null;
+  let contextError: PageContext['contextError'];
+
+  if (layoutId !== null) {
+    const cached = await getCachedLayoutMetadata({
+      orgHost: apiHost,
+      objectApiName: resolvedObject,
+      recordTypeId: recordType.id,
+      layoutId,
+    });
+
+    if (cached !== null) {
+      layoutName = cached.layoutName;
+    } else {
+      const layoutResult = await fetchLayoutName({
+        apiHost,
+        sid,
+        apiVersion,
+        layoutId,
+      });
+
+      if (layoutResult.ok) {
+        layoutName = layoutResult.data.name;
+        await setCachedLayoutMetadata({
+          orgHost: apiHost,
+          objectApiName: resolvedObject,
+          recordTypeId: recordType.id,
+          recordTypeName: recordType.name,
+          recordTypeDeveloperName: recordType.developerName,
+          layoutId,
+          layoutName,
+        });
+      } else {
+        contextError = layoutResult.error;
+      }
+    }
+  }
+
   return {
     ok: true,
     data: {
       ...baseContext,
       apiHost,
       apiVersion,
-      objectApiName: recordResult.data.objectApiName,
-      recordId: recordResult.data.recordId,
-      recordType: recordResult.data.recordType,
-      layoutId: recordResult.data.layoutId,
+      objectApiName: resolvedObject,
+      recordId: resolvedId,
+      recordType,
+      layoutId,
+      layoutName,
+      ...(contextError !== undefined ? { contextError } : {}),
     },
   };
+}
+
+async function handleClearCache(): Promise<AckResponse> {
+  try {
+    clearApiVersionCache();
+    await clearMetadataCache();
+    return { ok: true, data: { ok: true } };
+  } catch (error: unknown) {
+    return {
+      ok: false,
+      error: {
+        code: 'UNEXPECTED_ERROR',
+        message: error instanceof Error ? error.message : 'Failed to clear metadata cache.',
+      },
+    };
+  }
 }
 
 export default defineBackground(() => {
@@ -125,7 +195,7 @@ export default defineBackground(() => {
     (
       rawMessage: unknown,
       _sender: chrome.runtime.MessageSender,
-      sendResponse: (response: GetPageContextResponse) => void,
+      sendResponse: (response: GetPageContextResponse | AckResponse) => void,
     ) => {
       const parsed = parseExtensionMessage(rawMessage);
       if (!parsed.ok) {
@@ -135,6 +205,11 @@ export default defineBackground(() => {
 
       if (parsed.data.type === 'GET_PAGE_CONTEXT') {
         void buildPageContext(parsed.data.payload.tabUrl).then(sendResponse);
+        return true;
+      }
+
+      if (parsed.data.type === 'CLEAR_CACHE') {
+        void handleClearCache().then(sendResponse);
         return true;
       }
 

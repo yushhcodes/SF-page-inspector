@@ -179,6 +179,10 @@ export function isPageContext(value: unknown): value is PageContext {
   return true;
 }
 
+export function isAckData(value: unknown): value is { ok: true } {
+  return isRecord(value) && value.ok === true;
+}
+
 export function isAppError(value: unknown): value is AppError {
   if (!isRecord(value)) {
     return false;

@@ -1,0 +1,16 @@
+{
+  "size": 1,
+  "totalSize": 1,
+  "done": true,
+  "entityTypeName": "Layout",
+  "records": [
+    {
+      "attributes": {
+        "type": "Layout",
+        "url": "/services/data/v63.0/tooling/sobjects/Layout/00h000000000001AAA"
+      },
+      "Id": "00h000000000001AAA",
+      "Name": "Account-Enterprise Account Layout"
+    }
+  ]
+}
