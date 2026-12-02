@@ -43,15 +43,15 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 ---
 
 ## Phase 4: Categorize, Search, Filter, Highlight, Export
-- [ ] Implement component grouping and duplicate collapsing with instance count badges
-- [ ] Build `src/entrypoints/sidepanel/components/FilterBar.tsx` with search input and category filter chips (`Custom LWC`, `Managed Package`, `Standard Salesforce`, `Aura`, `Other`) plus counts
-- [ ] Build `src/entrypoints/sidepanel/components/ComponentList.tsx` and `ComponentRow.tsx` with escaped rendering and copy-component-name action
-- [ ] Implement `src/lib/dom/highlight.ts` and `HIGHLIGHT` / `CLEAR_HIGHLIGHT` handlers: hover a row in the side panel to outline the element on the page, click to scroll it into view
-- [ ] Build `src/entrypoints/sidepanel/components/ExportButton.tsx` to export page anatomy report as JSON and Markdown (metadata only, zero session data or record field values)
-- [ ] Add debounced (~250 ms) `MutationObserver` in `content.ts` pushing `COMPONENTS_UPDATED` to the side panel
-- [ ] Handle Lightning SPA navigation in `background.ts` / `content.ts` so context and component list update automatically without a reload
-- [ ] **Phase 4 Exit:** Unit tests pass for filtering, grouping, highlighting helpers, and JSON/Markdown exports
-- [ ] **Phase 4 Exit:** Component list and header update correctly when navigating between records without a reload
+- [x] Implement component grouping and duplicate collapsing with instance count badges
+- [x] Build `src/entrypoints/sidepanel/components/FilterBar.tsx` with search input and category filter chips (`Custom LWC`, `Managed Package`, `Standard Salesforce`, `Aura`, `Other`) plus counts
+- [x] Build `src/entrypoints/sidepanel/components/ComponentList.tsx` and `ComponentRow.tsx` with escaped rendering and copy-component-name action
+- [x] Implement `src/lib/dom/highlight.ts` and `HIGHLIGHT` / `CLEAR_HIGHLIGHT` handlers: hover a row in the side panel to outline the element on the page, click to scroll it into view
+- [x] Build `src/entrypoints/sidepanel/components/ExportButton.tsx` to export page anatomy report as JSON and Markdown (metadata only, zero session data or record field values)
+- [x] Add debounced (~250 ms) `MutationObserver` in `content.ts` pushing `COMPONENTS_UPDATED` to the side panel
+- [x] Handle Lightning SPA navigation in `background.ts` / `content.ts` so context and component list update automatically without a reload
+- [x] **Phase 4 Exit:** Unit tests pass for filtering, grouping, highlighting helpers, and JSON/Markdown exports
+- [ ] **Phase 4 Exit:** Component list and header update correctly when navigating between records without a reload *(unit-tested; live SPA navigation verification pending Chrome + Developer Edition org)*
 
 ---
 
