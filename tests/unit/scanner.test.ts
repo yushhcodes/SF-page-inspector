@@ -118,4 +118,14 @@ describe('scanDocument', () => {
     expect(result.components).toHaveLength(2);
     expect(result.truncated).toBe(true);
   });
+
+  it('ignores highlight overlay elements', () => {
+    document.body.innerHTML =
+      '<c-real-comp></c-real-comp><div data-sfpi-overlay="true"><c-fake-inside-overlay></c-fake-inside-overlay></div>';
+    const result = scanDocument(
+      document.body,
+      'https://example.lightning.force.com/lightning/page/home',
+    );
+    expect(result.components.map((c) => c.displayName)).toEqual(['realComp']);
+  });
 });

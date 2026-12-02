@@ -2,6 +2,7 @@
   color-scheme: light dark;
   --bg: #ffffff;
   --bg-subtle: #f4f6f9;
+  --bg-hover: #eef2f7;
   --border: #d8dde6;
   --text: #181818;
   --text-muted: #5c6670;
@@ -11,12 +12,15 @@
   --error-text: #ba0517;
   --badge-bg: #eef4ff;
   --badge-text: #014486;
+  --count-bg: #e5e7eb;
+  --count-text: #374151;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #16181d;
     --bg-subtle: #1f232b;
+    --bg-hover: #262b36;
     --border: #313744;
     --text: #f3f4f6;
     --text-muted: #9ca3af;
@@ -26,6 +30,8 @@
     --error-text: #fca5a5;
     --badge-bg: #1e3250;
     --badge-text: #93c5fd;
+    --count-bg: #374151;
+    --count-text: #e5e7eb;
   }
 }
 
@@ -130,19 +136,20 @@ body {
   color: var(--text-muted);
 }
 
-.header-actions {
+.header-actions,
+.export-actions {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
 .btn {
-  padding: 6px 10px;
+  padding: 5px 9px;
   border: 1px solid var(--accent);
   border-radius: 6px;
   background: var(--accent);
   color: var(--accent-contrast);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
@@ -154,6 +161,11 @@ body {
   border-color: var(--border);
 }
 
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .cache-notice {
   padding: 6px 12px;
   font-size: 11px;
@@ -162,9 +174,45 @@ body {
   border-bottom: 1px solid var(--border);
 }
 
-.btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.search-input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.chip {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.chip.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 
 .status-banner {
@@ -188,11 +236,23 @@ body {
   border-color: transparent;
 }
 
+.reset-btn {
+  margin-top: 8px;
+}
+
 .summary-bar {
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border);
+}
+
+.summary-with-export {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .raw-list {
@@ -201,19 +261,40 @@ body {
   padding: 0;
 }
 
-.raw-row {
+.component-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.component-row:hover {
+  background: var(--bg-hover);
+}
+
+.component-row-clickable {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  cursor: pointer;
 }
 
 .raw-row-main {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+}
+
+.row-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .raw-name {
@@ -225,6 +306,7 @@ body {
   font-size: 11px;
   color: var(--text-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  word-break: break-all;
 }
 
 .badge {
@@ -233,7 +315,28 @@ body {
   border-radius: 999px;
   background: var(--badge-bg);
   color: var(--badge-text);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+.count-badge {
+  background: var(--count-bg);
+  color: var(--count-text);
+}
+
+.btn-copy {
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.btn-copy:hover {
+  color: var(--text);
+  border-color: var(--text-muted);
 }

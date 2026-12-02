@@ -15,7 +15,7 @@ import type {
 export type ExtensionMessage =
   | { type: 'GET_COMPONENTS' }
   | { type: 'COMPONENTS_UPDATED'; payload: ScanResult }
-  | { type: 'HIGHLIGHT'; payload: { componentId: string } }
+  | { type: 'HIGHLIGHT'; payload: { componentId: string; scrollIntoView?: boolean } }
   | { type: 'CLEAR_HIGHLIGHT' }
   | { type: 'GET_PAGE_CONTEXT'; payload: { tabUrl: string } }
   | { type: 'CLEAR_CACHE' };
@@ -243,9 +243,29 @@ export function parseExtensionMessage(input: unknown): Result<ExtensionMessage> 
           },
         };
       }
+      if (
+        input.payload.scrollIntoView !== undefined &&
+        typeof input.payload.scrollIntoView !== 'boolean'
+      ) {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_MESSAGE',
+            message: 'HIGHLIGHT payload scrollIntoView must be a boolean when provided.',
+          },
+        };
+      }
       return {
         ok: true,
-        data: { type: 'HIGHLIGHT', payload: { componentId: input.payload.componentId } },
+        data: {
+          type: 'HIGHLIGHT',
+          payload: {
+            componentId: input.payload.componentId,
+            ...(input.payload.scrollIntoView !== undefined
+              ? { scrollIntoView: input.payload.scrollIntoView }
+              : {}),
+          },
+        },
       };
     }
 

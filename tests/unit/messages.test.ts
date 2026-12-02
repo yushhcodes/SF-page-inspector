@@ -17,12 +17,19 @@ describe('parseExtensionMessage', () => {
     expect(
       parseExtensionMessage({
         type: 'HIGHLIGHT',
-        payload: { componentId: 'comp-1' },
+        payload: { componentId: 'comp-1', scrollIntoView: true },
       }),
     ).toEqual({
       ok: true,
-      data: { type: 'HIGHLIGHT', payload: { componentId: 'comp-1' } },
+      data: { type: 'HIGHLIGHT', payload: { componentId: 'comp-1', scrollIntoView: true } },
     });
+
+    expect(
+      parseExtensionMessage({
+        type: 'HIGHLIGHT',
+        payload: { componentId: 'comp-1', scrollIntoView: 'yes' },
+      }).ok,
+    ).toBe(false);
 
     expect(
       parseExtensionMessage({

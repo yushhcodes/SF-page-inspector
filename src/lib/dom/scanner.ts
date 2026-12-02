@@ -1,4 +1,5 @@
 import { categorizeComponent } from '@/lib/dom/categorize';
+import { HIGHLIGHT_OVERLAY_ATTR } from '@/lib/dom/highlight';
 import { parseAuraComponentName, parseComponentTagName } from '@/lib/dom/naming';
 import type { ScanResult, ScannedComponent } from '@/types';
 
@@ -89,7 +90,7 @@ export function scanDom(
     inShadowDom: boolean,
     parentHasAuraMarker: boolean,
   ): void {
-    if (visited.has(el) || depth > maxDepth) {
+    if (visited.has(el) || depth > maxDepth || el.hasAttribute(HIGHLIGHT_OVERLAY_ATTR)) {
       return;
     }
     if (components.length >= maxComponents) {
