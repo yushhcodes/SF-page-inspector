@@ -16,7 +16,7 @@
   --count-text: #1f2937;
 }
 
-@media (prefers-color-scheme: dark) {
+/* @media (prefers-color-scheme: dark) {
   :root {
     --bg: #16181d;
     --bg-subtle: #1f232b;
@@ -33,7 +33,7 @@
     --count-bg: #374151;
     --count-text: #f3f4f6;
   }
-}
+} */
 
 button:focus-visible,
 input:focus-visible,
