@@ -3,6 +3,7 @@ import type {
   AppErrorCode,
   ComponentCategory,
   ComponentKind,
+  FlexiPageCandidate,
   FlexiPageInfo,
   LightningPageType,
   PageContext,
@@ -132,6 +133,17 @@ function isRecordTypeSummary(value: unknown): value is RecordTypeSummary {
   );
 }
 
+function isFlexiPageCandidate(value: unknown): value is FlexiPageCandidate {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    typeof value.id === 'string' &&
+    typeof value.developerName === 'string' &&
+    typeof value.masterLabel === 'string'
+  );
+}
+
 function isFlexiPageInfo(value: unknown): value is FlexiPageInfo {
   if (!isRecord(value)) {
     return false;
@@ -140,7 +152,8 @@ function isFlexiPageInfo(value: unknown): value is FlexiPageInfo {
     (value.status === 'unknown' || value.status === 'resolved' || value.status === 'candidates') &&
     isStringOrNull(value.name) &&
     Array.isArray(value.candidates) &&
-    value.candidates.every((item) => typeof item === 'string')
+    value.candidates.every(isFlexiPageCandidate) &&
+    (value.note === undefined || typeof value.note === 'string')
   );
 }
 

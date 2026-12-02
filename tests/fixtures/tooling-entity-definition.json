@@ -1,0 +1,11 @@
+{
+  "size": 1,
+  "totalSize": 1,
+  "done": true,
+  "entityTypeName": "EntityDefinition",
+  "records": [
+    {
+      "DurableId": "01I000000000001"
+    }
+  ]
+}

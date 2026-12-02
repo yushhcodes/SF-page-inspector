@@ -96,8 +96,10 @@ export function formatReportAsMarkdown(report: PageAnatomyReport): string {
     report.flexiPage.status === 'resolved' && report.flexiPage.name !== null
       ? report.flexiPage.name
       : report.flexiPage.status === 'candidates' && report.flexiPage.candidates.length > 0
-        ? `Candidates: ${report.flexiPage.candidates.join(', ')}`
-        : 'Not determined';
+        ? `Candidates (unconfirmed): ${report.flexiPage.candidates
+            .map((c) => `${c.masterLabel} (${c.developerName})`)
+            .join(', ')}`
+        : (report.flexiPage.note ?? 'Not determined');
 
   const recordTypeLabel =
     report.recordType !== null

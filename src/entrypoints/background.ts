@@ -1,4 +1,10 @@
-import { clearMetadataCache, getCachedLayoutMetadata, setCachedLayoutMetadata } from '@/lib/cache';
+import {
+  clearMetadataCache,
+  getCachedFlexiPageCandidates,
+  getCachedLayoutMetadata,
+  setCachedFlexiPageCandidates,
+  setCachedLayoutMetadata,
+} from '@/lib/cache';
 import {
   parseExtensionMessage,
   type AckResponse,
@@ -6,10 +12,10 @@ import {
 } from '@/lib/messages';
 import { clearApiVersionCache } from '@/lib/salesforce/client';
 import { resolveApiHost, resolveSalesforceSession } from '@/lib/salesforce/session';
-import { fetchLayoutName } from '@/lib/salesforce/tooling';
+import { fetchFlexiPageCandidates, fetchLayoutName } from '@/lib/salesforce/tooling';
 import { fetchRecordContext } from '@/lib/salesforce/uiApi';
 import { isSalesforceUrl, parseLightningUrl } from '@/lib/url';
-import type { PageContext } from '@/types';
+import type { FlexiPageInfo, PageContext } from '@/types';
 
 async function syncSidePanelForTab(tabId: number, url: string | undefined): Promise<void> {
   const enabled = typeof url === 'string' && isSalesforceUrl(url);
@@ -29,6 +35,71 @@ async function syncAllOpenTabs(): Promise<void> {
       }
     }),
   );
+}
+
+async function resolveFlexiPageInfo(params: {
+  apiHost: string;
+  sid: string;
+  apiVersion: string;
+  objectApiName: string;
+}): Promise<FlexiPageInfo> {
+  const { apiHost, sid, apiVersion, objectApiName } = params;
+
+  const cached = await getCachedFlexiPageCandidates(apiHost, objectApiName);
+  if (cached !== null) {
+    if (cached.candidates.length > 0) {
+      return {
+        status: 'candidates',
+        name: null,
+        candidates: cached.candidates,
+        note: 'Exact active FlexiPage could not be confirmed; showing RecordPage candidates for this object.',
+      };
+    }
+    return {
+      status: 'unknown',
+      name: null,
+      candidates: [],
+      note: 'No custom RecordPage FlexiPages found for this object.',
+    };
+  }
+
+  const candidatesResult = await fetchFlexiPageCandidates({
+    apiHost,
+    sid,
+    apiVersion,
+    objectApiName,
+  });
+
+  if (!candidatesResult.ok) {
+    return {
+      status: 'unknown',
+      name: null,
+      candidates: [],
+      note: `FlexiPage candidates unavailable (${candidatesResult.error.message}).`,
+    };
+  }
+
+  await setCachedFlexiPageCandidates({
+    orgHost: apiHost,
+    objectApiName,
+    candidates: candidatesResult.data,
+  });
+
+  if (candidatesResult.data.length === 0) {
+    return {
+      status: 'unknown',
+      name: null,
+      candidates: [],
+      note: 'No custom RecordPage FlexiPages found for this object.',
+    };
+  }
+
+  return {
+    status: 'candidates',
+    name: null,
+    candidates: candidatesResult.data,
+    note: 'Exact active FlexiPage could not be confirmed; showing RecordPage candidates for this object.',
+  };
 }
 
 async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse> {
@@ -138,6 +209,13 @@ async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse>
     }
   }
 
+  const flexiPage = await resolveFlexiPageInfo({
+    apiHost,
+    sid,
+    apiVersion,
+    objectApiName: resolvedObject,
+  });
+
   return {
     ok: true,
     data: {
@@ -149,6 +227,7 @@ async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse>
       recordType,
       layoutId,
       layoutName,
+      flexiPage,
       ...(contextError !== undefined ? { contextError } : {}),
     },
   };

@@ -1,11 +1,14 @@
 import { salesforceGetJson, type FetchFn } from '@/lib/salesforce/client';
 import { isSalesforceId } from '@/lib/url';
-import type { Result } from '@/types';
+import type { FlexiPageCandidate, Result } from '@/types';
 
 export interface ToolingLayout {
   id: string;
   name: string;
 }
+
+const OBJECT_API_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*$/;
+const ENTITY_ID_PATTERN = /^[a-zA-Z0-9_]+$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -93,4 +96,129 @@ export async function fetchLayoutName(params: {
   }
 
   return parseToolingLayoutResponse(response.data);
+}
+
+/**
+ * Parses a Tooling API EntityDefinition response to extract DurableId.
+ */
+export function parseEntityDefinitionIdResponse(rawJson: unknown): Result<string> {
+  if (!isRecord(rawJson) || !Array.isArray(rawJson.records)) {
+    return {
+      ok: false,
+      error: {
+        code: 'UNEXPECTED_ERROR',
+        message: 'Unexpected Tooling API EntityDefinition response format.',
+      },
+    };
+  }
+
+  const first: unknown = rawJson.records[0];
+  if (!isRecord(first) || typeof first.DurableId !== 'string' || first.DurableId.length === 0) {
+    return {
+      ok: false,
+      error: {
+        code: 'NOT_FOUND',
+        message: 'EntityDefinition DurableId not found.',
+      },
+    };
+  }
+
+  return { ok: true, data: first.DurableId };
+}
+
+/**
+ * Parses a Tooling API FlexiPage query response into candidate records.
+ */
+export function parseFlexiPageCandidatesResponse(rawJson: unknown): Result<FlexiPageCandidate[]> {
+  if (!isRecord(rawJson) || !Array.isArray(rawJson.records)) {
+    return {
+      ok: false,
+      error: {
+        code: 'UNEXPECTED_ERROR',
+        message: 'Unexpected Tooling API FlexiPage query response format.',
+      },
+    };
+  }
+
+  const candidates: FlexiPageCandidate[] = [];
+  for (const item of rawJson.records as unknown[]) {
+    if (!isRecord(item)) {
+      continue;
+    }
+    const id = typeof item.Id === 'string' ? item.Id : '';
+    const developerName = typeof item.DeveloperName === 'string' ? item.DeveloperName : '';
+    const masterLabel = typeof item.MasterLabel === 'string' ? item.MasterLabel : developerName;
+
+    if (id.length > 0 && developerName.length > 0) {
+      candidates.push({
+        id,
+        developerName,
+        masterLabel,
+      });
+    }
+  }
+
+  return { ok: true, data: candidates };
+}
+
+/**
+ * Queries RecordPage FlexiPage candidates for an object via the Salesforce Tooling API.
+ * Results are always candidates because FlexiPage alone does not indicate active App/Profile/RecordType assignment.
+ */
+export async function fetchFlexiPageCandidates(params: {
+  apiHost: string;
+  sid: string;
+  apiVersion: string;
+  objectApiName: string;
+  fetchFn?: FetchFn;
+}): Promise<Result<FlexiPageCandidate[]>> {
+  const { apiHost, sid, apiVersion, objectApiName, fetchFn = fetch } = params;
+
+  if (!OBJECT_API_NAME_PATTERN.test(objectApiName)) {
+    return {
+      ok: false,
+      error: {
+        code: 'UNEXPECTED_ERROR',
+        message: `Invalid Salesforce object API name: ${objectApiName}`,
+      },
+    };
+  }
+
+  let entityDefinitionId = objectApiName;
+
+  if (objectApiName.includes('__')) {
+    const entitySoql = `SELECT DurableId FROM EntityDefinition WHERE QualifiedApiName='${objectApiName}'`;
+    const entityPath = `/services/data/v${apiVersion}/tooling/query?q=${encodeURIComponent(entitySoql)}`;
+    const entityResponse = await salesforceGetJson({
+      apiHost,
+      sid,
+      path: entityPath,
+      contextLabel: 'Tooling API EntityDefinition',
+      fetchFn,
+    });
+
+    if (entityResponse.ok) {
+      const parsedEntity = parseEntityDefinitionIdResponse(entityResponse.data);
+      if (parsedEntity.ok && ENTITY_ID_PATTERN.test(parsedEntity.data)) {
+        entityDefinitionId = parsedEntity.data;
+      }
+    }
+  }
+
+  const flexiSoql = `SELECT Id,DeveloperName,MasterLabel FROM FlexiPage WHERE Type='RecordPage' AND EntityDefinitionId='${entityDefinitionId}' ORDER BY MasterLabel`;
+  const flexiPath = `/services/data/v${apiVersion}/tooling/query?q=${encodeURIComponent(flexiSoql)}`;
+
+  const flexiResponse = await salesforceGetJson({
+    apiHost,
+    sid,
+    path: flexiPath,
+    contextLabel: 'Tooling API FlexiPage',
+    fetchFn,
+  });
+
+  if (!flexiResponse.ok) {
+    return flexiResponse;
+  }
+
+  return parseFlexiPageCandidatesResponse(flexiResponse.data);
 }

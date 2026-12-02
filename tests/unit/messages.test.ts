@@ -99,9 +99,16 @@ describe('parseResultResponse', () => {
         layoutId: '00h000000000001AAA',
         layoutName: null,
         flexiPage: {
-          status: 'unknown',
+          status: 'candidates',
           name: null,
-          candidates: [],
+          candidates: [
+            {
+              id: '0M0000000000001AAA',
+              developerName: 'Account_Record_Page',
+              masterLabel: 'Account Record Page',
+            },
+          ],
+          note: 'Unconfirmed candidates',
         },
       },
     };

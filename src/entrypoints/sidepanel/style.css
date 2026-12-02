@@ -136,6 +136,33 @@ body {
   color: var(--text-muted);
 }
 
+.flexipage-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.candidate-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.candidate-badge {
+  align-self: flex-start;
+  background: var(--count-bg);
+  color: var(--count-text);
+}
+
+.candidate-list {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.candidate-item {
+  font-size: 12px;
+}
+
 .header-actions,
 .export-actions {
   display: flex;

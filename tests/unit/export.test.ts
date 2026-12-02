@@ -23,7 +23,13 @@ describe('export formatters', () => {
     flexiPage: {
       status: 'candidates',
       name: null,
-      candidates: ['Account_Record_Page'],
+      candidates: [
+        {
+          id: '0M0000000000001AAA',
+          developerName: 'Account_Record_Page',
+          masterLabel: 'Account Record Page',
+        },
+      ],
     },
   };
 
@@ -82,7 +88,7 @@ describe('export formatters', () => {
     expect(md).toContain('# SF Page Inspector Report');
     expect(md).toContain('**Object API Name:** Account');
     expect(md).toContain('**Page Layout:** Account-Enterprise Account Layout');
-    expect(md).toContain('Candidates: Account_Record_Page');
+    expect(md).toContain('Candidates (unconfirmed): Account Record Page (Account_Record_Page)');
     expect(md).toContain('| `accountBanner` | `<c-account-banner>` | Custom LWC | 2 | Yes |');
   });
 });

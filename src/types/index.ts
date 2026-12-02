@@ -49,10 +49,17 @@ export interface RecordTypeSummary {
   isMaster: boolean;
 }
 
+export interface FlexiPageCandidate {
+  id: string;
+  developerName: string;
+  masterLabel: string;
+}
+
 export interface FlexiPageInfo {
   status: 'unknown' | 'resolved' | 'candidates';
   name: string | null;
-  candidates: string[];
+  candidates: FlexiPageCandidate[];
+  note?: string;
 }
 
 export interface PageContext {

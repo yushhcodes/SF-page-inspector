@@ -4,8 +4,10 @@ import {
   DEFAULT_CACHE_TTL_MS,
   buildMetadataCacheKey,
   clearMetadataCache,
+  getCachedFlexiPageCandidates,
   getCachedLayoutMetadata,
   getConfiguredCacheTtlMs,
+  setCachedFlexiPageCandidates,
   setCachedLayoutMetadata,
   type StorageAdapter,
 } from '@/lib/cache';
@@ -133,5 +135,38 @@ describe('metadata cache', () => {
     expect(removedCount).toBe(1);
     expect(await getCachedLayoutMetadata(keyParts, { storage, now: 1_700_000_001_000 })).toBeNull();
     expect(await getConfiguredCacheTtlMs(storage)).toBe(120_000);
+  });
+
+  it('caches and clears FlexiPage candidates by orgHost and objectApiName', async () => {
+    const storage = createMemoryStorage();
+    const t0 = 1_700_000_000_000;
+
+    await setCachedFlexiPageCandidates(
+      {
+        orgHost: 'myorg.my.salesforce.com',
+        objectApiName: 'Account',
+        candidates: [
+          {
+            id: '0M0000000000001AAA',
+            developerName: 'Account_Enterprise_Page',
+            masterLabel: 'Account Enterprise Page',
+          },
+        ],
+      },
+      { storage, now: t0 },
+    );
+
+    const hit = await getCachedFlexiPageCandidates('myorg.my.salesforce.com', 'Account', {
+      storage,
+      now: t0 + 10_000,
+    });
+    expect(hit?.candidates).toHaveLength(1);
+
+    await clearMetadataCache(storage);
+    const afterClear = await getCachedFlexiPageCandidates('myorg.my.salesforce.com', 'Account', {
+      storage,
+      now: t0 + 11_000,
+    });
+    expect(afterClear).toBeNull();
   });
 });

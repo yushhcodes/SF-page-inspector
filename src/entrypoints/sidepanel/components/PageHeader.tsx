@@ -94,10 +94,30 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
 
         <div class="context-item">
           <dt>Lightning Record Page / FlexiPage (controls components)</dt>
-          <dd class="context-sub">
-            {context.flexiPage.status === 'resolved' && context.flexiPage.name !== null
-              ? context.flexiPage.name
-              : 'Detection implemented in Phase 5'}
+          <dd>
+            {context.flexiPage.status === 'resolved' && context.flexiPage.name !== null ? (
+              <strong>{context.flexiPage.name}</strong>
+            ) : context.flexiPage.status === 'candidates' &&
+              context.flexiPage.candidates.length > 0 ? (
+              <div class="flexipage-candidates">
+                <div class="candidate-header">
+                  <span class="badge candidate-badge">Candidates (unconfirmed)</span>
+                  {context.flexiPage.note !== undefined && (
+                    <span class="context-sub">{context.flexiPage.note}</span>
+                  )}
+                </div>
+                <ul class="candidate-list">
+                  {context.flexiPage.candidates.map((candidate) => (
+                    <li key={candidate.id} class="candidate-item">
+                      <span>{candidate.masterLabel}</span>
+                      <span class="context-sub mono"> ({candidate.developerName})</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <span class="context-sub">{context.flexiPage.note ?? '—'}</span>
+            )}
           </dd>
         </div>
       </dl>

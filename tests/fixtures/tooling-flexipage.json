@@ -1,0 +1,18 @@
+{
+  "size": 2,
+  "totalSize": 2,
+  "done": true,
+  "entityTypeName": "FlexiPage",
+  "records": [
+    {
+      "Id": "0M0000000000001AAA",
+      "DeveloperName": "Account_Enterprise_Page",
+      "MasterLabel": "Account Enterprise Page"
+    },
+    {
+      "Id": "0M0000000000002AAA",
+      "DeveloperName": "Account_Standard_Page",
+      "MasterLabel": "Account Standard Page"
+    }
+  ]
+}
