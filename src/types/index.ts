@@ -83,6 +83,7 @@ export type AppErrorCode =
   | 'INVALID_MESSAGE'
   | 'NO_SESSION'
   | 'HOST_RESOLUTION_FAILED'
+  | 'API_VERSION_MISMATCH'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'

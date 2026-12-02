@@ -68,12 +68,12 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 ---
 
 ## Phase 6: Hardening and Release Prep
-- [ ] Implement explicit UI error states: not logged in, session expired (`401`), insufficient permissions (`403`), not found (`404`), API version mismatch, network failure, and non-Salesforce tab
-- [ ] Implement polished empty and loading states plus light/dark theme styling via CSS variables and `prefers-color-scheme`
-- [ ] Complete accessibility pass (keyboard navigation, focus rings, ARIA labels, contrast ratios)
-- [ ] Implement Playwright E2E tests in `tests/e2e/` loading the unpacked extension (using env-var credentials for live org tests)
-- [ ] Run `.agent/workflows/release-check.md` (production build, security/permissions audit against `02-extension-security.md`, clean Chrome profile test, zero session data in logs/exports)
-- [ ] Create Chrome Web Store assets checklist and privacy statement draft
-- [ ] Update `README.md` with install (unpacked), usage, and known limitations
-- [ ] Bump version to `0.1.0`, update changelog/docs, and create git tag `v0.1.0`
-- [ ] **Phase 6 Exit:** All unit tests, E2E tests, lint, type-check, and security checks pass; `v0.1.0` tagged
+- [x] Implement explicit UI error states: not logged in, session expired (`401`), insufficient permissions (`403`), not found (`404`), API version mismatch, network failure, and non-Salesforce tab
+- [x] Implement polished empty and loading states plus light/dark theme styling via CSS variables and `prefers-color-scheme`
+- [x] Complete accessibility pass (keyboard navigation, focus rings, ARIA labels, contrast ratios)
+- [x] Implement Playwright E2E tests in `tests/e2e/` loading the unpacked extension (using env-var credentials for live org tests)
+- [x] Run `.agent/workflows/release-check.md` (production build, security/permissions audit against `02-extension-security.md`, clean Chrome profile test, zero session data in logs/exports) *(mocked Chromium profile verified; live org smoke test skipped without env credentials)*
+- [x] Create Chrome Web Store assets checklist and privacy statement draft
+- [x] Update `README.md` with install (unpacked), usage, and known limitations
+- [x] Bump version to `0.1.0`, update changelog/docs, and create git tag `v0.1.0`
+- [x] **Phase 6 Exit:** All unit tests, E2E tests, lint, type-check, and security checks pass; `v0.1.0` tagged *(mocked Chromium E2E passed; live Salesforce Developer Edition E2E skipped without env credentials)*

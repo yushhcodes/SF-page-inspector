@@ -8,6 +8,7 @@ interface VersionEntry {
 }
 
 const VERSION_PATTERN = /^\d+\.\d+$/;
+const MIN_SUPPORTED_API_VERSION = 41.0;
 const versionCache = new Map<string, string>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -144,20 +145,20 @@ export function parseLatestApiVersion(rawJson: unknown): Result<string> {
     return {
       ok: false,
       error: {
-        code: 'UNEXPECTED_ERROR',
-        message: 'No supported Salesforce API versions found at /services/data/.',
+        code: 'API_VERSION_MISMATCH',
+        message: 'No supported Salesforce API versions were returned by /services/data/.',
       },
     };
   }
 
   versions.sort((a, b) => Number.parseFloat(b) - Number.parseFloat(a));
   const latest = versions[0];
-  if (latest === undefined) {
+  if (latest === undefined || Number.parseFloat(latest) < MIN_SUPPORTED_API_VERSION) {
     return {
       ok: false,
       error: {
-        code: 'UNEXPECTED_ERROR',
-        message: 'Could not determine latest Salesforce API version.',
+        code: 'API_VERSION_MISMATCH',
+        message: `Salesforce org API version (${latest ?? 'unknown'}) is below the required v${MIN_SUPPORTED_API_VERSION.toFixed(1)} baseline for UI API and Tooling API.`,
       },
     };
   }
@@ -204,4 +205,28 @@ export async function getLatestApiVersion(params: {
 
 export function clearApiVersionCache(): void {
   versionCache.clear();
+}
+
+/**
+ * Returns user-actionable guidance for Salesforce and extension error states.
+ */
+export function formatErrorGuidance(error: AppError): string {
+  switch (error.code) {
+    case 'NO_SESSION':
+      return 'Not logged in to Salesforce in this browser profile. Sign in to your org and click Rescan.';
+    case 'UNAUTHORIZED':
+      return 'Your Salesforce session expired (401). Refresh the Lightning tab and click Rescan.';
+    case 'FORBIDDEN':
+      return 'Insufficient Salesforce permissions (403). Your profile may lack API Enabled or View Setup and Configuration.';
+    case 'NOT_FOUND':
+      return 'Requested Salesforce record or metadata was not found (404).';
+    case 'API_VERSION_MISMATCH':
+      return error.message;
+    case 'NETWORK_ERROR':
+      return 'Network error reaching Salesforce. Check your connection or org My Domain availability.';
+    case 'NOT_SALESFORCE_TAB':
+      return 'Open a Salesforce Lightning page (*.lightning.force.com or *.my.salesforce.com) to inspect its anatomy.';
+    default:
+      return error.message;
+  }
 }

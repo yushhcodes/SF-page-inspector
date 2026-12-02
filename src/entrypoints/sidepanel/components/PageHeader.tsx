@@ -1,3 +1,4 @@
+import { formatErrorGuidance } from '@/lib/salesforce/client';
 import type { LightningPageType, PageContext } from '@/types';
 
 interface PageHeaderProps {
@@ -29,8 +30,10 @@ function formatPageTypeLabel(pageType: LightningPageType): string {
 export function PageHeader({ context, loading }: PageHeaderProps) {
   if (loading && context === null) {
     return (
-      <section class="context-card" aria-label="Page context">
-        <div class="context-loading">Loading Salesforce record context…</div>
+      <section class="context-card" aria-label="Page context" aria-busy="true">
+        <div class="context-loading" role="status" aria-live="polite">
+          Loading Salesforce record context…
+        </div>
       </section>
     );
   }
@@ -122,9 +125,15 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
         </div>
       </dl>
 
+      {context.recordId === null && context.contextError === undefined && (
+        <div class="status-banner compact" role="status">
+          No record ID on this URL — record type, page layout, and FlexiPage apply to record pages.
+        </div>
+      )}
+
       {context.contextError !== undefined && (
         <div class="status-banner error compact" role="alert">
-          {context.contextError.message}
+          {formatErrorGuidance(context.contextError)}
         </div>
       )}
     </section>

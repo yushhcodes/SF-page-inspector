@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearApiVersionCache,
+  formatErrorGuidance,
   getLatestApiVersion,
   parseLatestApiVersion,
   salesforceGetJson,
@@ -20,9 +21,35 @@ describe('parseLatestApiVersion', () => {
     });
   });
 
-  it('rejects non-array or empty version responses', () => {
+  it('rejects non-array, empty, or below-baseline version responses with API_VERSION_MISMATCH', () => {
     expect(parseLatestApiVersion({}).ok).toBe(false);
-    expect(parseLatestApiVersion([]).ok).toBe(false);
+    const empty = parseLatestApiVersion([]);
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) {
+      expect(empty.error.code).toBe('API_VERSION_MISMATCH');
+    }
+
+    const tooOld = parseLatestApiVersion([{ version: '39.0', url: '/services/data/v39.0' }]);
+    expect(tooOld.ok).toBe(false);
+    if (!tooOld.ok) {
+      expect(tooOld.error.code).toBe('API_VERSION_MISMATCH');
+    }
+  });
+
+  it('formats user-readable guidance for error codes', () => {
+    expect(formatErrorGuidance({ code: 'NO_SESSION', message: 'raw' })).toContain('Not logged in');
+    expect(formatErrorGuidance({ code: 'UNAUTHORIZED', status: 401, message: 'raw' })).toContain(
+      '401',
+    );
+    expect(formatErrorGuidance({ code: 'FORBIDDEN', status: 403, message: 'raw' })).toContain(
+      '403',
+    );
+    expect(formatErrorGuidance({ code: 'NOT_FOUND', status: 404, message: 'raw' })).toContain(
+      '404',
+    );
+    expect(formatErrorGuidance({ code: 'NOT_SALESFORCE_TAB', message: 'raw' })).toContain(
+      'Salesforce Lightning',
+    );
   });
 });
 

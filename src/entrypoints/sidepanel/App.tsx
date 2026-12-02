@@ -273,7 +273,7 @@ export function App() {
       </header>
 
       {cacheNotice !== null && (
-        <div class="cache-notice" role="status">
+        <div class="cache-notice" role="status" aria-live="polite">
           {cacheNotice}
         </div>
       )}
@@ -281,7 +281,7 @@ export function App() {
       <PageHeader context={pageContext} loading={contextLoading} />
 
       {componentsState.status === 'loading' && (
-        <div class="status-banner" role="status">
+        <div class="status-banner" role="status" aria-live="polite" aria-busy="true">
           Scanning Lightning page DOM…
         </div>
       )}
