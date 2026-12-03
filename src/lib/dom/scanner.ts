@@ -6,11 +6,13 @@ import type { ScanResult, ScannedComponent } from '@/types';
 export interface ScanOptions {
   maxDepth?: number;
   maxComponents?: number;
+  maxNodes?: number;
 }
 
 export interface ScanOutput {
   result: ScanResult;
-  elementsById: Map<string, Element>;
+  elementRefsById: Map<string, WeakRef<Element>>;
+  componentByElement: WeakMap<Element, ScannedComponent>;
 }
 
 export interface NearestComponentMatch {
@@ -20,6 +22,29 @@ export interface NearestComponentMatch {
 
 const DEFAULT_MAX_DEPTH = 60;
 const DEFAULT_MAX_COMPONENTS = 5000;
+const DEFAULT_MAX_NODES = 50000;
+const SKIPPED_SUBTREE_TAGS = new Set(['script', 'style', 'svg', 'noscript']);
+
+const stableElementIds = new WeakMap<Element, string>();
+let nextStableElementId = 0;
+
+function getStableElementId(el: Element): string {
+  const existing = stableElementIds.get(el);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const id = `comp-${String(nextStableElementId)}`;
+  nextStableElementId += 1;
+  stableElementIds.set(el, id);
+  return id;
+}
+
+/**
+ * Resolves the live DOM element for a scanned component ID, or `undefined` if garbage-collected.
+ */
+export function getScannedElement(output: ScanOutput, id: string): Element | undefined {
+  return output.elementRefsById.get(id)?.deref();
+}
 
 function isSlotElement(el: Element): el is HTMLSlotElement {
   return (
@@ -58,7 +83,6 @@ export function isInspectorOwnedRoot(el: Element): boolean {
  */
 function classifyElement(
   el: Element,
-  id: string,
   depth: number,
   inShadowDom: boolean,
   parentHasAuraMarker: boolean,
@@ -70,7 +94,7 @@ function classifyElement(
     const category = categorizeComponent(parsed.rawTag, false);
     return {
       component: {
-        id,
+        id: getStableElementId(el),
         rawTag: parsed.rawTag,
         namespace: parsed.namespace,
         name: parsed.name,
@@ -92,7 +116,7 @@ function classifyElement(
   const parsedAura = parseAuraComponentName(aura.auraClass, aura.auraRenderedBy);
   return {
     component: {
-      id,
+      id: getStableElementId(el),
       rawTag: parsedAura.rawTag,
       namespace: 'aura',
       name: parsedAura.name,
@@ -110,7 +134,7 @@ function classifyElement(
 
 /**
  * Scans a DOM root (recursing into open shadow roots and slotted elements)
- * and returns both serializable component metadata and element references for highlighting.
+ * and returns both serializable component metadata and weak element references for highlighting.
  */
 export function scanDom(
   root: ParentNode | Element,
@@ -119,12 +143,14 @@ export function scanDom(
 ): ScanOutput {
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
   const maxComponents = options.maxComponents ?? DEFAULT_MAX_COMPONENTS;
+  const maxNodes = options.maxNodes ?? DEFAULT_MAX_NODES;
 
   const components: ScannedComponent[] = [];
-  const elementsById = new Map<string, Element>();
+  const elementRefsById = new Map<string, WeakRef<Element>>();
+  const componentByElement = new WeakMap<Element, ScannedComponent>();
   const visited = new WeakSet<Element>();
   let truncated = false;
-  let nextId = 0;
+  let visitedNodes = 0;
 
   function visitElement(
     el: Element,
@@ -132,32 +158,38 @@ export function scanDom(
     inShadowDom: boolean,
     parentHasAuraMarker: boolean,
   ): void {
-    if (visited.has(el) || depth > maxDepth || isInspectorOwnedRoot(el)) {
+    if (
+      visited.has(el) ||
+      depth > maxDepth ||
+      isInspectorOwnedRoot(el) ||
+      SKIPPED_SUBTREE_TAGS.has(el.tagName.toLowerCase())
+    ) {
       return;
     }
-    if (components.length >= maxComponents) {
+    if (components.length >= maxComponents || visitedNodes >= maxNodes) {
       truncated = true;
       return;
     }
     visited.add(el);
+    visitedNodes += 1;
 
-    const candidateId = `comp-${String(nextId)}`;
     const { component, hasAuraMarker } = classifyElement(
       el,
-      candidateId,
       depth,
       inShadowDom,
       parentHasAuraMarker,
     );
 
     if (component !== null) {
-      nextId += 1;
       components.push(component);
-      elementsById.set(component.id, el);
+      elementRefsById.set(component.id, new WeakRef(el));
+      componentByElement.set(el, component);
     }
 
-    if (components.length >= maxComponents) {
-      truncated = true;
+    if (components.length >= maxComponents || visitedNodes >= maxNodes) {
+      if (components.length >= maxComponents) {
+        truncated = true;
+      }
       return;
     }
 
@@ -206,7 +238,8 @@ export function scanDom(
       components,
       truncated,
     },
-    elementsById,
+    elementRefsById,
+    componentByElement,
   };
 }
 
@@ -242,38 +275,17 @@ function buildElementPathAcrossShadow(start: Element): Element[] {
   return path;
 }
 
-function buildElementLookup(scanOutput: ScanOutput | undefined): Map<Element, ScannedComponent> {
-  const lookup = new Map<Element, ScannedComponent>();
-  if (scanOutput === undefined) {
-    return lookup;
-  }
-
-  const byId = new Map<string, ScannedComponent>();
-  for (const component of scanOutput.result.components) {
-    byId.set(component.id, component);
-  }
-
-  for (const [id, element] of scanOutput.elementsById.entries()) {
-    const meta = byId.get(id);
-    if (meta !== undefined) {
-      lookup.set(element, meta);
-    }
-  }
-
-  return lookup;
-}
-
 function resolveElementMatch(
   node: Element,
-  lookup: Map<Element, ScannedComponent>,
+  componentByElement: WeakMap<Element, ScannedComponent> | undefined,
 ): NearestComponentMatch | null {
-  const existing = lookup.get(node);
+  const existing = componentByElement?.get(node);
   if (existing !== undefined) {
     return { component: existing, element: node };
   }
 
   const inShadowDom = typeof ShadowRoot !== 'undefined' && node.getRootNode() instanceof ShadowRoot;
-  const { component } = classifyElement(node, 'inspect-0', 0, inShadowDom, false);
+  const { component } = classifyElement(node, 0, inShadowDom, false);
   if (component !== null) {
     return { component, element: node };
   }
@@ -296,7 +308,7 @@ export function findNearestComponentFromPath(
     }
   }
 
-  const lookup = buildElementLookup(scanOutput);
+  const componentByElement = scanOutput?.componentByElement;
   let fallbackMatch: NearestComponentMatch | null = null;
 
   for (const node of path) {
@@ -304,7 +316,7 @@ export function findNearestComponentFromPath(
       continue;
     }
 
-    const match = resolveElementMatch(node, lookup);
+    const match = resolveElementMatch(node, componentByElement);
     if (match === null) {
       continue;
     }

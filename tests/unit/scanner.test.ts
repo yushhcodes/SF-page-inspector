@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   findNearestComponent,
   findNearestComponentFromPath,
+  getScannedElement,
   scanDocument,
   scanDom,
+  type ScanOutput,
 } from '@/lib/dom/scanner';
 
 const FIXTURE_HTML = readFileSync(
@@ -49,10 +51,11 @@ describe('scanDocument', () => {
     shadow.appendChild(inner);
     document.body.appendChild(host);
 
-    const { result, elementsById } = scanDom(
+    const scanOutput = scanDom(
       document.body,
       'https://example.lightning.force.com/lightning/page/home',
     );
+    const { result } = scanOutput;
 
     expect(result.components).toHaveLength(3);
     expect(result.components[0]).toMatchObject({
@@ -73,7 +76,8 @@ describe('scanDocument', () => {
     const btnComponent = result.components[2];
     expect(btnComponent).toBeDefined();
     if (btnComponent !== undefined) {
-      expect(elementsById.get(btnComponent.id)).toBe(btn);
+      expect(getScannedElement(scanOutput, btnComponent.id)).toBe(btn);
+      expect(scanOutput.componentByElement.get(btn)).toEqual(btnComponent);
     }
   });
 
@@ -132,6 +136,86 @@ describe('scanDocument', () => {
       'https://example.lightning.force.com/lightning/page/home',
     );
     expect(result.components.map((c) => c.displayName)).toEqual(['realComp']);
+  });
+
+  it('skips script, style, svg, and noscript subtrees before classification', () => {
+    document.body.innerHTML = [
+      '<c-visible-comp></c-visible-comp>',
+      '<script><c-inside-script></c-inside-script></script>',
+      '<style><c-inside-style></c-inside-style></style>',
+      '<svg><g data-aura-rendered-by="99:0"><c-inside-svg></c-inside-svg></g></svg>',
+      '<noscript><div data-aura-class="fakeNoscript"><c-inside-noscript></c-inside-noscript></div></noscript>',
+    ].join('');
+
+    const result = scanDocument(
+      document.body,
+      'https://example.lightning.force.com/lightning/page/home',
+    );
+
+    expect(result.components.map((c) => c.displayName)).toEqual(['visibleComp']);
+  });
+
+  it('caps total visited elements at maxNodes and sets truncated', () => {
+    document.body.innerHTML = '<div><span><c-one></c-one></span></div><div><c-two></c-two></div>';
+
+    // body + div + span + c-one = 4 nodes; maxNodes=3 must truncate before reaching c-one
+    const result = scanDocument(
+      document.body,
+      'https://example.lightning.force.com/lightning/page/home',
+      { maxNodes: 3 },
+    );
+
+    expect(result.truncated).toBe(true);
+    expect(result.components).toHaveLength(0);
+  });
+
+  it('assigns stable component IDs per Element across rescans and keeps IDs unique within a scan', () => {
+    document.body.innerHTML = '<c-first-comp></c-first-comp><c-stable-comp></c-stable-comp>';
+    const stableEl = document.querySelector('c-stable-comp');
+    expect(stableEl).not.toBeNull();
+    if (stableEl === null) {
+      return;
+    }
+
+    const scan1 = scanDom(document.body, 'https://example.lightning.force.com/lightning/page/home');
+    const stableComp1 = scan1.result.components.find((c) => c.rawTag === 'c-stable-comp');
+    expect(stableComp1).toBeDefined();
+
+    // Mutate DOM before stableEl: remove first, prepend two new custom elements so index shifts
+    document.querySelector('c-first-comp')?.remove();
+    const prependedOne = document.createElement('c-inserted-one');
+    const prependedTwo = document.createElement('c-inserted-two');
+    document.body.prepend(prependedOne, prependedTwo);
+
+    const scan2 = scanDom(document.body, 'https://example.lightning.force.com/lightning/page/home');
+    const stableComp2 = scan2.result.components.find((c) => c.rawTag === 'c-stable-comp');
+    const insertedComp = scan2.result.components.find((c) => c.rawTag === 'c-inserted-one');
+
+    expect(stableComp2?.id).toBe(stableComp1?.id);
+    expect(insertedComp?.id).toBeDefined();
+    expect(insertedComp?.id).not.toBe(stableComp2?.id);
+
+    const ids = scan2.result.components.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe('getScannedElement', () => {
+  it('returns undefined when WeakRef.deref() returns undefined or id is missing', () => {
+    const expiredRef = { deref: () => undefined } as unknown as WeakRef<Element>;
+    const fakeOutput: ScanOutput = {
+      result: {
+        url: 'https://example.lightning.force.com/lightning/page/home',
+        scannedAt: 0,
+        components: [],
+        truncated: false,
+      },
+      elementRefsById: new Map([['comp-expired', expiredRef]]),
+      componentByElement: new WeakMap(),
+    };
+
+    expect(getScannedElement(fakeOutput, 'comp-expired')).toBeUndefined();
+    expect(getScannedElement(fakeOutput, 'comp-missing')).toBeUndefined();
   });
 });
 
@@ -276,6 +360,34 @@ describe('findNearestComponent', () => {
     }
     if (overlayLeaf !== null) {
       expect(findNearestComponent(overlayLeaf, scanOutput)).toBeNull();
+    }
+  });
+
+  it('uses the prebuilt WeakMap directly without constructing any new Map per call', () => {
+    document.body.innerHTML = '<c-lookup-card><span id="lookup-leaf">Text</span></c-lookup-card>';
+    const leaf = document.getElementById('lookup-leaf');
+    const card = document.querySelector('c-lookup-card');
+    expect(leaf).not.toBeNull();
+    expect(card).not.toBeNull();
+    if (leaf === null || card === null) {
+      return;
+    }
+
+    const scanOutput = scanDom(
+      document.body,
+      'https://example.lightning.force.com/lightning/page/home',
+    );
+    const weakMapGetSpy = vi.spyOn(scanOutput.componentByElement, 'get');
+    const mapConstructorSpy = vi.spyOn(globalThis, 'Map');
+
+    try {
+      const match = findNearestComponentFromPath([leaf, card, document.body], scanOutput);
+      expect(match?.element).toBe(card);
+      expect(weakMapGetSpy).toHaveBeenCalledWith(card);
+      expect(mapConstructorSpy).not.toHaveBeenCalled();
+    } finally {
+      mapConstructorSpy.mockRestore();
+      weakMapGetSpy.mockRestore();
     }
   });
 });
