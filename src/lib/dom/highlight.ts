@@ -12,6 +12,63 @@ export interface HighlightManager {
   isActive: () => boolean;
 }
 
+interface HighlightRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+function getHighlightRect(element: Element): HighlightRect {
+  const rect = element.getBoundingClientRect();
+  if (rect.width > 0 && rect.height > 0) {
+    return rect;
+  }
+
+  // Fallback for custom LWC hosts whose CSS collapses to 0x0 (e.g. `display: contents`)
+  let minLeft = Infinity;
+  let minTop = Infinity;
+  let maxRight = -Infinity;
+  let maxBottom = -Infinity;
+
+  const expandFromChildren = (children: HTMLCollection): void => {
+    for (let i = 0; i < children.length; i++) {
+      const child = children.item(i);
+      if (child === null) {
+        continue;
+      }
+      const childRect = child.getBoundingClientRect();
+      if (childRect.width > 0 && childRect.height > 0) {
+        minLeft = Math.min(minLeft, childRect.left);
+        minTop = Math.min(minTop, childRect.top);
+        maxRight = Math.max(maxRight, childRect.right);
+        maxBottom = Math.max(maxBottom, childRect.bottom);
+      }
+    }
+  };
+
+  if (element.shadowRoot !== null) {
+    expandFromChildren(element.shadowRoot.children);
+  }
+  expandFromChildren(element.children);
+
+  if (
+    Number.isFinite(minLeft) &&
+    Number.isFinite(minTop) &&
+    maxRight > minLeft &&
+    maxBottom > minTop
+  ) {
+    return {
+      top: minTop,
+      left: minLeft,
+      width: maxRight - minLeft,
+      height: maxBottom - minTop,
+    };
+  }
+
+  return rect;
+}
+
 /**
  * Creates a non-destructive fixed-position highlight overlay controller for a document.
  */
@@ -79,7 +136,7 @@ export function createHighlightManager(doc: Document): HighlightManager {
       });
     }
 
-    const rect = element.getBoundingClientRect();
+    const rect = getHighlightRect(element);
     const { overlay, label } = ensureOverlay();
 
     overlay.style.top = `${String(Math.max(0, rect.top))}px`;

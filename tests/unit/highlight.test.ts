@@ -60,4 +60,46 @@ describe('createHighlightManager', () => {
     expect(manager.highlight(target, { label: 'sampleCard' })).toBe(false);
     expect(manager.isActive()).toBe(false);
   });
+
+  it('uses shadow child bounds when a custom element host collapses to 0x0', () => {
+    document.body.innerHTML = '';
+    const host = document.createElement('c-collapsed-host');
+    const shadow = host.attachShadow({ mode: 'open' });
+    const card = document.createElement('lightning-card');
+    shadow.appendChild(card);
+    document.body.appendChild(host);
+
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      left: 0,
+      width: 0,
+      height: 0,
+      right: 0,
+      bottom: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({
+      top: 50,
+      left: 30,
+      width: 320,
+      height: 140,
+      right: 350,
+      bottom: 190,
+      x: 30,
+      y: 50,
+      toJSON: () => ({}),
+    });
+
+    const manager = createHighlightManager(document);
+    expect(manager.highlight(host, { label: 'collapsedHost' })).toBe(true);
+
+    const overlay = document.querySelector<HTMLElement>(`[${HIGHLIGHT_OVERLAY_ATTR}="true"]`);
+    expect(overlay).not.toBeNull();
+    expect(overlay?.style.top).toBe('50px');
+    expect(overlay?.style.left).toBe('30px');
+    expect(overlay?.style.width).toBe('320px');
+    expect(overlay?.style.height).toBe('140px');
+  });
 });

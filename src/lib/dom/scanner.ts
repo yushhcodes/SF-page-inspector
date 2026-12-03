@@ -263,9 +263,28 @@ function buildElementLookup(scanOutput: ScanOutput | undefined): Map<Element, Sc
   return lookup;
 }
 
+function resolveElementMatch(
+  node: Element,
+  lookup: Map<Element, ScannedComponent>,
+): NearestComponentMatch | null {
+  const existing = lookup.get(node);
+  if (existing !== undefined) {
+    return { component: existing, element: node };
+  }
+
+  const inShadowDom = typeof ShadowRoot !== 'undefined' && node.getRootNode() instanceof ShadowRoot;
+  const { component } = classifyElement(node, 'inspect-0', 0, inShadowDom, false);
+  if (component !== null) {
+    return { component, element: node };
+  }
+
+  return null;
+}
+
 /**
  * Walks an ordered EventTarget path (such as `event.composedPath()`) from innermost target
  * outward across shadow roots to locate the nearest LWC or Aura component, ignoring extension UI.
+ * Prefers an enclosing custom LWC (`c-*`) over inner base/platform components (e.g. `lightning-card`).
  */
 export function findNearestComponentFromPath(
   path: readonly EventTarget[],
@@ -278,26 +297,28 @@ export function findNearestComponentFromPath(
   }
 
   const lookup = buildElementLookup(scanOutput);
+  let fallbackMatch: NearestComponentMatch | null = null;
 
   for (const node of path) {
     if (!(node instanceof Element)) {
       continue;
     }
 
-    const existing = lookup.get(node);
-    if (existing !== undefined) {
-      return { component: existing, element: node };
+    const match = resolveElementMatch(node, lookup);
+    if (match === null) {
+      continue;
     }
 
-    const inShadowDom =
-      typeof ShadowRoot !== 'undefined' && node.getRootNode() instanceof ShadowRoot;
-    const { component } = classifyElement(node, 'inspect-0', 0, inShadowDom, false);
-    if (component !== null) {
-      return { component, element: node };
+    if (match.component.category === 'custom_lwc') {
+      return match;
+    }
+
+    if (fallbackMatch === null) {
+      fallbackMatch = match;
     }
   }
 
-  return null;
+  return fallbackMatch;
 }
 
 /**

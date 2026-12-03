@@ -136,9 +136,72 @@ describe('scanDocument', () => {
 });
 
 describe('findNearestComponent', () => {
-  it('walks up across open shadowRoot boundaries to find the nearest custom element', () => {
+  it('prefers the enclosing custom LWC over inner lightning-* base components in shadow DOM', () => {
     document.body.innerHTML = '';
     const outer = document.createElement('c-account-card');
+    const outerShadow = outer.attachShadow({ mode: 'open' });
+    const card = document.createElement('lightning-card');
+    const cardShadow = card.attachShadow({ mode: 'open' });
+    const btn = document.createElement('lightning-button');
+    const btnShadow = btn.attachShadow({ mode: 'open' });
+    const innerSpan = document.createElement('span');
+    innerSpan.textContent = 'Save';
+    btnShadow.appendChild(innerSpan);
+    cardShadow.appendChild(btn);
+    outerShadow.appendChild(card);
+    document.body.appendChild(outer);
+
+    const scanOutput = scanDom(
+      document.body,
+      'https://example.lightning.force.com/lightning/r/Account/001000000000001AAA/view',
+    );
+
+    const match = findNearestComponent(innerSpan, scanOutput);
+    expect(match).not.toBeNull();
+    expect(match?.element).toBe(outer);
+    expect(match?.component).toMatchObject({
+      displayName: 'accountCard',
+      rawTag: 'c-account-card',
+      namespace: 'c',
+      category: 'custom_lwc',
+      inShadowDom: false,
+    });
+  });
+
+  it('picks the innermost custom LWC when custom LWCs are nested', () => {
+    document.body.innerHTML = '';
+    const parentLwc = document.createElement('c-outer-panel');
+    const parentShadow = parentLwc.attachShadow({ mode: 'open' });
+    const childLwc = document.createElement('c-inner-widget');
+    const childShadow = childLwc.attachShadow({ mode: 'open' });
+    const card = document.createElement('lightning-card');
+    const cardShadow = card.attachShadow({ mode: 'open' });
+    const title = document.createElement('span');
+    title.textContent = 'Details';
+    cardShadow.appendChild(title);
+    childShadow.appendChild(card);
+    parentShadow.appendChild(childLwc);
+    document.body.appendChild(parentLwc);
+
+    const scanOutput = scanDom(
+      document.body,
+      'https://example.lightning.force.com/lightning/r/Account/001000000000001AAA/view',
+    );
+
+    const match = findNearestComponent(title, scanOutput);
+    expect(match).not.toBeNull();
+    expect(match?.element).toBe(childLwc);
+    expect(match?.component).toMatchObject({
+      displayName: 'innerWidget',
+      rawTag: 'c-inner-widget',
+      category: 'custom_lwc',
+      inShadowDom: true,
+    });
+  });
+
+  it('falls back to nearest base/platform component across shadow roots when no custom LWC encloses it', () => {
+    document.body.innerHTML = '';
+    const outer = document.createElement('flexipage-component2');
     const outerShadow = outer.attachShadow({ mode: 'open' });
     const btn = document.createElement('lightning-button');
     const btnShadow = btn.attachShadow({ mode: 'open' });

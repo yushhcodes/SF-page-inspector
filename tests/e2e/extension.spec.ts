@@ -105,7 +105,13 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
           inner.style.display = 'block';
           inner.style.width = '200px';
           inner.style.height = '40px';
-          inner.textContent = 'Shadow Widget';
+          const innerSr = inner.attachShadow({ mode: 'open' });
+          const innerCard = document.createElement('lightning-card');
+          innerCard.style.display = 'block';
+          innerCard.style.width = '200px';
+          innerCard.style.height = '40px';
+          innerCard.textContent = 'Shadow Widget';
+          innerSr.appendChild(innerCard);
           sr.appendChild(inner);
           document.body.appendChild(host);
         </script></body></html>`;
