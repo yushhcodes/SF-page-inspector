@@ -189,6 +189,10 @@ export function isPageContext(value: unknown): value is PageContext {
     return false;
   }
 
+  if (value.entityDefinitionId !== undefined && !isStringOrNull(value.entityDefinitionId)) {
+    return false;
+  }
+
   if (value.recordType !== null && !isRecordTypeSummary(value.recordType)) {
     return false;
   }

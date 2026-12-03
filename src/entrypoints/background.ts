@@ -13,7 +13,7 @@ import {
 } from '@/lib/messages';
 import { clearApiVersionCache } from '@/lib/salesforce/client';
 import { resolveApiHost, resolveSalesforceSession } from '@/lib/salesforce/session';
-import { fetchFlexiPageCandidates, fetchLayoutName } from '@/lib/salesforce/tooling';
+import { fetchFlexiPageCandidatesWithEntity, fetchLayoutName } from '@/lib/salesforce/tooling';
 import { fetchRecordContext } from '@/lib/salesforce/uiApi';
 import { isSalesforceUrl, parseLightningUrl } from '@/lib/url';
 import type { FlexiPageInfo, PageContext } from '@/types';
@@ -62,28 +62,34 @@ async function resolveFlexiPageInfo(params: {
   sid: string;
   apiVersion: string;
   objectApiName: string;
-}): Promise<FlexiPageInfo> {
+}): Promise<{ flexiPage: FlexiPageInfo; entityDefinitionId: string | null }> {
   const { apiHost, sid, apiVersion, objectApiName } = params;
 
   const cached = await getCachedFlexiPageCandidates(apiHost, objectApiName);
   if (cached !== null) {
     if (cached.candidates.length > 0) {
       return {
-        status: 'candidates',
-        name: null,
-        candidates: cached.candidates,
-        note: 'Exact active FlexiPage could not be confirmed; showing possible matches for this object.',
+        entityDefinitionId: cached.entityDefinitionId ?? null,
+        flexiPage: {
+          status: 'candidates',
+          name: null,
+          candidates: cached.candidates,
+          note: 'Exact active FlexiPage could not be confirmed; showing possible matches for this object.',
+        },
       };
     }
     return {
-      status: 'unknown',
-      name: null,
-      candidates: [],
-      note: 'No custom RecordPage FlexiPages found for this object.',
+      entityDefinitionId: cached.entityDefinitionId ?? null,
+      flexiPage: {
+        status: 'unknown',
+        name: null,
+        candidates: [],
+        note: 'No custom RecordPage FlexiPages found for this object.',
+      },
     };
   }
 
-  const candidatesResult = await fetchFlexiPageCandidates({
+  const candidatesResult = await fetchFlexiPageCandidatesWithEntity({
     apiHost,
     sid,
     apiVersion,
@@ -92,33 +98,43 @@ async function resolveFlexiPageInfo(params: {
 
   if (!candidatesResult.ok) {
     return {
-      status: 'unknown',
-      name: null,
-      candidates: [],
-      note: `FlexiPage candidates unavailable (${candidatesResult.error.message}).`,
+      entityDefinitionId: null,
+      flexiPage: {
+        status: 'unknown',
+        name: null,
+        candidates: [],
+        note: `FlexiPage candidates unavailable (${candidatesResult.error.message}).`,
+      },
     };
   }
 
   await setCachedFlexiPageCandidates({
     orgHost: apiHost,
     objectApiName,
-    candidates: candidatesResult.data,
+    entityDefinitionId: candidatesResult.data.entityDefinitionId,
+    candidates: candidatesResult.data.candidates,
   });
 
-  if (candidatesResult.data.length === 0) {
+  if (candidatesResult.data.candidates.length === 0) {
     return {
-      status: 'unknown',
-      name: null,
-      candidates: [],
-      note: 'No custom RecordPage FlexiPages found for this object.',
+      entityDefinitionId: candidatesResult.data.entityDefinitionId,
+      flexiPage: {
+        status: 'unknown',
+        name: null,
+        candidates: [],
+        note: 'No custom RecordPage FlexiPages found for this object.',
+      },
     };
   }
 
   return {
-    status: 'candidates',
-    name: null,
-    candidates: candidatesResult.data,
-    note: 'Exact active FlexiPage could not be confirmed; showing possible matches for this object.',
+    entityDefinitionId: candidatesResult.data.entityDefinitionId,
+    flexiPage: {
+      status: 'candidates',
+      name: null,
+      candidates: candidatesResult.data.candidates,
+      note: 'Exact active FlexiPage could not be confirmed; showing possible matches for this object.',
+    },
   };
 }
 
@@ -233,7 +249,7 @@ async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse>
     }
   }
 
-  const flexiPage = await resolveFlexiPageInfo({
+  const { flexiPage, entityDefinitionId } = await resolveFlexiPageInfo({
     apiHost,
     sid,
     apiVersion,
@@ -247,6 +263,7 @@ async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse>
       apiHost,
       apiVersion,
       objectApiName: resolvedObject,
+      entityDefinitionId,
       recordId: resolvedId,
       recordType,
       layoutId,

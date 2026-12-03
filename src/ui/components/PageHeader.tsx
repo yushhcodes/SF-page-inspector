@@ -1,8 +1,14 @@
 import { useState } from 'preact/hooks';
 import { formatErrorGuidance } from '@/lib/salesforce/client';
+import {
+  buildFlexiPageListSetupUrl,
+  buildLayoutSetupUrl,
+  buildObjectManagerSetupUrl,
+  buildRetrieveCommand,
+} from '@/lib/salesforce/quickActions';
 import type { LightningPageType, PageContext } from '@/types';
 import { CopyButton } from '@/ui/components/CopyButton';
-import { ChevronIcon } from '@/ui/components/Icons';
+import { ChevronIcon, ExternalLinkIcon, TerminalIcon } from '@/ui/components/Icons';
 
 interface PageHeaderProps {
   context: PageContext | null;
@@ -57,6 +63,33 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
     : candidates.slice(0, MAX_INLINE_CANDIDATES);
   const hiddenCandidateCount = candidates.length - visibleCandidates.length;
 
+  const objectSetupUrl = buildObjectManagerSetupUrl(
+    context.orgHost,
+    context.objectApiName,
+    context.entityDefinitionId,
+  );
+  const layoutSetupUrl = buildLayoutSetupUrl(
+    context.orgHost,
+    context.objectApiName,
+    context.entityDefinitionId,
+  );
+  const flexiSetupUrl = buildFlexiPageListSetupUrl(context.orgHost);
+
+  const layoutRetrieve =
+    context.layoutName !== null
+      ? buildRetrieveCommand({
+          kind: 'layout',
+          objectApiName: context.objectApiName,
+          layoutName: context.layoutName,
+          layoutFullName: context.layoutFullName,
+        })
+      : null;
+
+  const resolvedFlexiRetrieve =
+    context.flexiPage.status === 'resolved' && context.flexiPage.name !== null
+      ? buildRetrieveCommand({ kind: 'flexipage', developerName: context.flexiPage.name })
+      : null;
+
   return (
     <section class="sfpi-context" aria-label="Page context">
       <div class="sfpi-context-head">
@@ -69,6 +102,19 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
                 label={`Copy object API name ${context.objectApiName}`}
                 title={`Copy object API name (${context.objectApiName})`}
               />
+            )}
+            {objectSetupUrl !== null && (
+              <a
+                href={objectSetupUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="sfpi-setup-link"
+                title={`Open ${context.objectApiName ?? 'Object'} in Object Manager`}
+                aria-label={`Open ${context.objectApiName ?? 'Object'} in Setup`}
+              >
+                <span>Setup</span>
+                <ExternalLinkIcon />
+              </a>
             )}
             <span class="sfpi-pill sfpi-pill-accent">{formatPageTypeLabel(context.pageType)}</span>
           </div>
@@ -150,23 +196,65 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
             </dt>
             <dd>
               {context.layoutName !== null ? (
-                <span
-                  class="sfpi-meta-inline"
-                  title={
-                    context.layoutId !== null
-                      ? `Layout ID: ${context.layoutId} — controls fields, related lists & buttons`
-                      : 'Controls fields, related lists & buttons'
-                  }
-                >
-                  <span class="sfpi-meta-strong">{context.layoutName}</span>
-                  <CopyButton
-                    value={context.layoutName}
-                    label={`Copy layout name ${context.layoutName}`}
-                    title={`Copy layout name (${context.layoutName})`}
-                  />
-                </span>
+                <div class="sfpi-meta-value-wrap">
+                  <span
+                    class="sfpi-meta-inline"
+                    title={
+                      context.layoutId !== null
+                        ? `Layout ID: ${context.layoutId} — controls fields, related lists & buttons`
+                        : 'Controls fields, related lists & buttons'
+                    }
+                  >
+                    <span class="sfpi-meta-strong">{context.layoutName}</span>
+                    <CopyButton
+                      value={context.layoutName}
+                      label={`Copy layout name ${context.layoutName}`}
+                      title={`Copy layout name (${context.layoutName})`}
+                    />
+                  </span>
+                  <div class="sfpi-meta-actions">
+                    {layoutRetrieve !== null && layoutRetrieve.supported && (
+                      <CopyButton
+                        value={layoutRetrieve.command}
+                        inlineText="Retrieve"
+                        label={`Copy retrieve command for layout ${context.layoutName}`}
+                        title={layoutRetrieve.command}
+                        icon={<TerminalIcon />}
+                        className="sfpi-chip-copy"
+                      />
+                    )}
+                    {layoutSetupUrl !== null && (
+                      <a
+                        href={layoutSetupUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="sfpi-setup-link"
+                        title="Open Page Layouts in Salesforce Setup"
+                        aria-label="Open Page Layouts in Setup"
+                      >
+                        <span>Open in Setup</span>
+                        <ExternalLinkIcon />
+                      </a>
+                    )}
+                  </div>
+                </div>
               ) : context.layoutId !== null ? (
-                <span class="mono sfpi-meta-muted">{context.layoutId}</span>
+                <div class="sfpi-meta-value-wrap">
+                  <span class="mono sfpi-meta-muted">{context.layoutId}</span>
+                  {layoutSetupUrl !== null && (
+                    <a
+                      href={layoutSetupUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="sfpi-setup-link"
+                      title="Open Page Layouts in Salesforce Setup"
+                      aria-label="Open Page Layouts in Setup"
+                    >
+                      <span>Open in Setup</span>
+                      <ExternalLinkIcon />
+                    </a>
+                  )}
+                </div>
               ) : (
                 <span class="sfpi-meta-muted">—</span>
               )}
@@ -183,46 +271,121 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
             </dt>
             <dd>
               {context.flexiPage.status === 'resolved' && context.flexiPage.name !== null ? (
-                <span class="sfpi-meta-inline">
-                  <span class="sfpi-meta-strong">{context.flexiPage.name}</span>
-                  <CopyButton
-                    value={context.flexiPage.name}
-                    label={`Copy FlexiPage API name ${context.flexiPage.name}`}
-                    title={`Copy FlexiPage API name (${context.flexiPage.name})`}
-                  />
-                </span>
+                <div class="sfpi-meta-value-wrap">
+                  <span class="sfpi-meta-inline">
+                    <span class="sfpi-meta-strong">{context.flexiPage.name}</span>
+                    <CopyButton
+                      value={context.flexiPage.name}
+                      label={`Copy FlexiPage API name ${context.flexiPage.name}`}
+                      title={`Copy FlexiPage API name (${context.flexiPage.name})`}
+                    />
+                  </span>
+                  <div class="sfpi-meta-actions">
+                    {resolvedFlexiRetrieve !== null && resolvedFlexiRetrieve.supported && (
+                      <CopyButton
+                        value={resolvedFlexiRetrieve.command}
+                        inlineText="Retrieve"
+                        label={`Copy retrieve command for FlexiPage ${context.flexiPage.name}`}
+                        title={resolvedFlexiRetrieve.command}
+                        icon={<TerminalIcon />}
+                        className="sfpi-chip-copy"
+                      />
+                    )}
+                    {flexiSetupUrl !== null && (
+                      <a
+                        href={flexiSetupUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="sfpi-setup-link"
+                        title="Open Lightning Pages in Salesforce Setup"
+                        aria-label="Open Lightning Pages in Setup"
+                      >
+                        <span>Open in Setup</span>
+                        <ExternalLinkIcon />
+                      </a>
+                    )}
+                  </div>
+                </div>
               ) : context.flexiPage.status === 'candidates' && candidates.length > 0 ? (
                 <div class="sfpi-candidates">
                   <ul class="sfpi-candidate-list">
-                    {visibleCandidates.map((candidate) => (
-                      <li key={candidate.id} class="sfpi-candidate-item">
-                        <span class="sfpi-candidate-label">{candidate.masterLabel}</span>
-                        <CopyButton
-                          value={candidate.developerName}
-                          inlineText={candidate.developerName}
-                          label={`Copy FlexiPage API name ${candidate.developerName}`}
-                          title={`Copy FlexiPage API name (${candidate.developerName})`}
-                          className="sfpi-chip-copy mono"
-                        />
-                      </li>
-                    ))}
+                    {visibleCandidates.map((candidate) => {
+                      const candidateRetrieve = buildRetrieveCommand({
+                        kind: 'flexipage',
+                        developerName: candidate.developerName,
+                      });
+                      return (
+                        <li key={candidate.id} class="sfpi-candidate-item">
+                          <span class="sfpi-candidate-label">{candidate.masterLabel}</span>
+                          <div class="sfpi-meta-actions">
+                            <CopyButton
+                              value={candidate.developerName}
+                              inlineText={candidate.developerName}
+                              label={`Copy FlexiPage API name ${candidate.developerName}`}
+                              title={`Copy FlexiPage API name (${candidate.developerName})`}
+                              className="sfpi-chip-copy mono"
+                            />
+                            {candidateRetrieve.supported && (
+                              <CopyButton
+                                value={candidateRetrieve.command}
+                                inlineText="Retrieve"
+                                label={`Copy retrieve command for FlexiPage ${candidate.developerName}`}
+                                title={candidateRetrieve.command}
+                                icon={<TerminalIcon />}
+                                className="sfpi-chip-copy"
+                              />
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
-                  {candidates.length > MAX_INLINE_CANDIDATES && (
-                    <button
-                      type="button"
-                      class="sfpi-link-btn"
-                      onClick={() => {
-                        setShowAllCandidates((prev) => !prev);
-                      }}
-                    >
-                      {showAllCandidates
-                        ? 'Show fewer'
-                        : `+${String(hiddenCandidateCount)} more candidate${hiddenCandidateCount === 1 ? '' : 's'}`}
-                    </button>
-                  )}
+                  <div class="sfpi-meta-actions">
+                    {candidates.length > MAX_INLINE_CANDIDATES && (
+                      <button
+                        type="button"
+                        class="sfpi-link-btn"
+                        onClick={() => {
+                          setShowAllCandidates((prev) => !prev);
+                        }}
+                      >
+                        {showAllCandidates
+                          ? 'Show fewer'
+                          : `+${String(hiddenCandidateCount)} more candidate${hiddenCandidateCount === 1 ? '' : 's'}`}
+                      </button>
+                    )}
+                    {flexiSetupUrl !== null && (
+                      <a
+                        href={flexiSetupUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="sfpi-setup-link"
+                        title="Open Lightning Pages in Salesforce Setup"
+                        aria-label="Open Lightning Pages in Setup"
+                      >
+                        <span>Open in Setup</span>
+                        <ExternalLinkIcon />
+                      </a>
+                    )}
+                  </div>
                 </div>
               ) : (
-                <span class="sfpi-meta-muted">{context.flexiPage.note ?? '—'}</span>
+                <div class="sfpi-meta-value-wrap">
+                  <span class="sfpi-meta-muted">{context.flexiPage.note ?? '—'}</span>
+                  {flexiSetupUrl !== null && (
+                    <a
+                      href={flexiSetupUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="sfpi-setup-link"
+                      title="Open Lightning Pages in Salesforce Setup"
+                      aria-label="Open Lightning Pages in Setup"
+                    >
+                      <span>Open in Setup</span>
+                      <ExternalLinkIcon />
+                    </a>
+                  )}
+                </div>
               )}
             </dd>
           </div>

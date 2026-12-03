@@ -39,6 +39,7 @@ export interface ParsedLightningUrl {
   host: string;
   pageType: LightningPageType;
   objectApiName: string | null;
+  entityDefinitionId?: string | null;
   recordId: string | null;
 }
 
@@ -69,6 +70,7 @@ export interface PageContext {
   apiVersion: string | null;
   pageType: LightningPageType;
   objectApiName: string | null;
+  entityDefinitionId?: string | null;
   recordId: string | null;
   recordType: RecordTypeSummary | null;
   layoutId: string | null;

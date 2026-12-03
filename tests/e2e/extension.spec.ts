@@ -246,6 +246,44 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       await expect(
         overlayDialog.getByRole('button', { name: 'Copy Record ID 001000000000001AAA' }),
       ).toBeVisible();
+
+      // 3c. Verified Setup links & Layout/FlexiPage retrieve commands
+      await expect(
+        overlayDialog.getByRole('link', { name: 'Open Account in Setup' }),
+      ).toHaveAttribute(
+        'href',
+        'https://mockorg.lightning.force.com/lightning/setup/ObjectManager/Account/view',
+      );
+      await expect(
+        overlayDialog.getByRole('link', { name: 'Open Page Layouts in Setup' }),
+      ).toHaveAttribute(
+        'href',
+        'https://mockorg.lightning.force.com/lightning/setup/ObjectManager/Account/PageLayouts/view',
+      );
+      await expect(
+        overlayDialog.getByRole('link', { name: 'Open Lightning Pages in Setup' }),
+      ).toHaveAttribute(
+        'href',
+        'https://mockorg.lightning.force.com/lightning/setup/FlexiPageList/home',
+      );
+
+      await overlayDialog
+        .getByRole('button', {
+          name: 'Copy retrieve command for layout Account-Enterprise Account Layout',
+        })
+        .click();
+      expect(await sfPage.evaluate(() => navigator.clipboard.readText())).toBe(
+        'sf project retrieve start --metadata "Layout:Account-Enterprise Account Layout"',
+      );
+
+      await overlayDialog
+        .getByRole('button', {
+          name: 'Copy retrieve command for FlexiPage Account_Enterprise_Page',
+        })
+        .click();
+      expect(await sfPage.evaluate(() => navigator.clipboard.readText())).toBe(
+        'sf project retrieve start --metadata FlexiPage:Account_Enterprise_Page',
+      );
       await expect(overlayDialog.getByText('shadowInnerWidget')).toBeVisible();
       await expect(overlayDialog.getByText('accountHealthBanner')).toBeVisible();
 
@@ -278,9 +316,29 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       await expect(detailCard).toContainText('Custom LWC');
       await expect(detailCard).toContainText('1 time');
 
+      await detailCard
+        .getByRole('button', { name: 'Copy retrieve command for shadowInnerWidget' })
+        .click();
+      expect(await sfPage.evaluate(() => navigator.clipboard.readText())).toBe(
+        'sf project retrieve start --metadata LightningComponentBundle:shadowInnerWidget',
+      );
+      await expect(
+        detailCard.getByRole('link', { name: 'Open Lightning Components in Setup' }),
+      ).toHaveAttribute(
+        'href',
+        'https://mockorg.lightning.force.com/lightning/setup/LightningComponentBundles/home',
+      );
+
       await sfPage.keyboard.press('Escape');
       await expect(inspectBtn).toHaveAttribute('aria-pressed', 'false');
       await expect(sfPage.locator('[data-sfpi-overlay="true"]')).toHaveCount(0);
+
+      // Managed package component disables retrieve command with explanatory tooltip
+      await overlayDialog.getByText('acme/timelineWidget').click();
+      const disabledRetrieveBtn = detailCard.getByRole('button', {
+        name: /Copy retrieve command unavailable:/,
+      });
+      await expect(disabledRetrieveBtn).toBeDisabled();
 
       // 5. Light / Dark mode toggle beside Rescan page
       const rescanBtn = overlayDialog.getByRole('button', { name: 'Rescan page' });

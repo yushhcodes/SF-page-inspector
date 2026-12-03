@@ -27,6 +27,7 @@ export interface CachedLayoutMetadata {
 export interface CachedFlexiPageCandidates {
   orgHost: string;
   objectApiName: string;
+  entityDefinitionId?: string | null;
   candidates: FlexiPageCandidate[];
   cachedAt: number;
 }
@@ -85,6 +86,9 @@ function isCachedFlexiPageCandidates(value: unknown): value is CachedFlexiPageCa
   return (
     typeof value.orgHost === 'string' &&
     typeof value.objectApiName === 'string' &&
+    (value.entityDefinitionId === undefined ||
+      value.entityDefinitionId === null ||
+      typeof value.entityDefinitionId === 'string') &&
     Array.isArray(value.candidates) &&
     value.candidates.every(isFlexiPageCandidate) &&
     typeof value.cachedAt === 'number' &&
@@ -240,6 +244,9 @@ export async function setCachedFlexiPageCandidates(
     [key]: {
       orgHost: entry.orgHost.trim().toLowerCase(),
       objectApiName: entry.objectApiName,
+      ...(entry.entityDefinitionId !== undefined
+        ? { entityDefinitionId: entry.entityDefinitionId }
+        : {}),
       candidates: entry.candidates,
       cachedAt: now,
     },

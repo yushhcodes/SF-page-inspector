@@ -1,9 +1,11 @@
 import { getCategoryLabel, toFilterCategory } from '@/lib/dom/categorize';
+import { buildComponentSetupUrl, buildRetrieveCommand } from '@/lib/salesforce/quickActions';
 import type { ComponentCategory } from '@/types';
 import { CopyButton } from '@/ui/components/CopyButton';
-import { CloseIcon } from '@/ui/components/Icons';
+import { CloseIcon, ExternalLinkIcon, TerminalIcon } from '@/ui/components/Icons';
 
 export interface SelectedComponentDetails {
+  name: string;
   displayName: string;
   rawTag: string;
   namespace: string;
@@ -14,11 +16,20 @@ export interface SelectedComponentDetails {
 
 interface ComponentDetailCardProps {
   component: SelectedComponentDetails;
+  orgHost: string | null;
   onClose: () => void;
 }
 
-export function ComponentDetailCard({ component, onClose }: ComponentDetailCardProps) {
+export function ComponentDetailCard({ component, orgHost, onClose }: ComponentDetailCardProps) {
   const filterCategory = toFilterCategory(component.category);
+  const retrieve = buildRetrieveCommand({
+    kind: 'component',
+    category: component.category,
+    namespace: component.namespace,
+    name: component.name,
+    rawTag: component.rawTag,
+  });
+  const setupUrl = buildComponentSetupUrl(orgHost, component.category);
 
   return (
     <section class="sfpi-detail-card" aria-label="Selected component details">
@@ -72,6 +83,44 @@ export function ComponentDetailCard({ component, onClose }: ComponentDetailCardP
           </dd>
         </div>
       </dl>
+
+      <div class="sfpi-quick-actions">
+        {retrieve.supported ? (
+          <CopyButton
+            value={retrieve.command}
+            inlineText="Copy retrieve command"
+            label={`Copy retrieve command for ${component.displayName}`}
+            title={retrieve.command}
+            icon={<TerminalIcon />}
+            className="sfpi-action-btn"
+          />
+        ) : (
+          <button
+            type="button"
+            class="sfpi-action-btn sfpi-action-disabled"
+            disabled
+            title={retrieve.reason}
+            aria-label={`Copy retrieve command unavailable: ${retrieve.reason}`}
+          >
+            <TerminalIcon />
+            <span>Copy retrieve command</span>
+          </button>
+        )}
+
+        {setupUrl !== null && (
+          <a
+            href={setupUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="sfpi-action-link"
+            title="Open Lightning Components in Salesforce Setup"
+            aria-label="Open Lightning Components in Setup"
+          >
+            <span>Open in Setup</span>
+            <ExternalLinkIcon />
+          </a>
+        )}
+      </div>
     </section>
   );
 }

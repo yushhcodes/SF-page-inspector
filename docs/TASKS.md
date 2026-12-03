@@ -98,7 +98,7 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 - [x] Add one-click copy buttons in `PageHeader.tsx` for object API name, record ID, record type name, record type developer name, layout name, and FlexiPage API name / candidate developer names
 
 ### 4. Open in Setup / App Builder and Retrieve Command
-- [ ] Verify metadata type names (`LightningComponentBundle`, `AuraDefinitionBundle`, `FlexiPage`, `Layout`) and Setup / App Builder URL formats against Salesforce docs / live org and record findings in `docs/SALESFORCE-NOTES.md` (omitting unverified URLs and logging rationale in `docs/DECISIONS.md`)
-- [ ] Implement pure command and URL builders in `src/lib/salesforce/quickActions.ts` (including disabled state + tooltip for managed package and standard Salesforce components)
-- [ ] Wire "Open in Setup" / "Open in Lightning App Builder" links and "Copy retrieve command" buttons into `ComponentDetailCard.tsx` and `PageHeader.tsx`
-- [ ] Add unit tests for command builder and URL builder (`tests/unit/quickActions.test.ts`)
+- [x] Verify metadata type names (`LightningComponentBundle`, `AuraDefinitionBundle`, `FlexiPage`, `Layout`) and Setup / App Builder URL formats against Salesforce docs / live org and record findings in `docs/SALESFORCE-NOTES.md` (omitting unverified URLs and logging rationale in `docs/DECISIONS.md`)
+- [x] Implement pure command and URL builders in `src/lib/salesforce/quickActions.ts` (including disabled state + tooltip for managed package and standard Salesforce components)
+- [x] Wire "Open in Setup" / "Open in Lightning App Builder" links and "Copy retrieve command" buttons into `ComponentDetailCard.tsx` and `PageHeader.tsx`
+- [x] Add unit tests for command builder and URL builder (`tests/unit/quickActions.test.ts`)

@@ -170,17 +170,53 @@ export function parseFlexiPageCandidatesResponse(rawJson: unknown): Result<Flexi
   return { ok: true, data: candidates };
 }
 
+export interface FlexiPageCandidatesWithEntity {
+  candidates: FlexiPageCandidate[];
+  entityDefinitionId: string | null;
+}
+
 /**
- * Queries RecordPage FlexiPage candidates for an object via the Salesforce Tooling API.
- * Results are always candidates because FlexiPage alone does not indicate active App/Profile/RecordType assignment.
+ * Resolves the EntityDefinition DurableId for a custom or namespaced object.
  */
-export async function fetchFlexiPageCandidates(params: {
+export async function fetchEntityDefinitionId(params: {
   apiHost: string;
   sid: string;
   apiVersion: string;
   objectApiName: string;
   fetchFn?: FetchFn;
-}): Promise<Result<FlexiPageCandidate[]>> {
+}): Promise<string | null> {
+  const { apiHost, sid, apiVersion, objectApiName, fetchFn = fetch } = params;
+  const entitySoql = `SELECT DurableId FROM EntityDefinition WHERE QualifiedApiName='${objectApiName}'`;
+  const entityPath = `/services/data/v${apiVersion}/tooling/query?q=${encodeURIComponent(entitySoql)}`;
+  const entityResponse = await salesforceGetJson({
+    apiHost,
+    sid,
+    path: entityPath,
+    contextLabel: 'Tooling API EntityDefinition',
+    fetchFn,
+  });
+
+  if (!entityResponse.ok) {
+    return null;
+  }
+
+  const parsedEntity = parseEntityDefinitionIdResponse(entityResponse.data);
+  if (parsedEntity.ok && ENTITY_ID_PATTERN.test(parsedEntity.data)) {
+    return parsedEntity.data;
+  }
+  return null;
+}
+
+/**
+ * Queries RecordPage FlexiPage candidates for an object alongside its resolved EntityDefinition DurableId.
+ */
+export async function fetchFlexiPageCandidatesWithEntity(params: {
+  apiHost: string;
+  sid: string;
+  apiVersion: string;
+  objectApiName: string;
+  fetchFn?: FetchFn;
+}): Promise<Result<FlexiPageCandidatesWithEntity>> {
   const { apiHost, sid, apiVersion, objectApiName, fetchFn = fetch } = params;
 
   if (!OBJECT_API_NAME_PATTERN.test(objectApiName)) {
@@ -193,28 +229,23 @@ export async function fetchFlexiPageCandidates(params: {
     };
   }
 
-  let entityDefinitionId = objectApiName;
+  let resolvedDurableId: string | null = null;
+  let queryEntityId = objectApiName;
 
   if (objectApiName.includes('__')) {
-    const entitySoql = `SELECT DurableId FROM EntityDefinition WHERE QualifiedApiName='${objectApiName}'`;
-    const entityPath = `/services/data/v${apiVersion}/tooling/query?q=${encodeURIComponent(entitySoql)}`;
-    const entityResponse = await salesforceGetJson({
+    resolvedDurableId = await fetchEntityDefinitionId({
       apiHost,
       sid,
-      path: entityPath,
-      contextLabel: 'Tooling API EntityDefinition',
+      apiVersion,
+      objectApiName,
       fetchFn,
     });
-
-    if (entityResponse.ok) {
-      const parsedEntity = parseEntityDefinitionIdResponse(entityResponse.data);
-      if (parsedEntity.ok && ENTITY_ID_PATTERN.test(parsedEntity.data)) {
-        entityDefinitionId = parsedEntity.data;
-      }
+    if (resolvedDurableId !== null) {
+      queryEntityId = resolvedDurableId;
     }
   }
 
-  const flexiSoql = `SELECT Id,DeveloperName,MasterLabel FROM FlexiPage WHERE Type='RecordPage' AND EntityDefinitionId='${entityDefinitionId}' ORDER BY MasterLabel`;
+  const flexiSoql = `SELECT Id,DeveloperName,MasterLabel FROM FlexiPage WHERE Type='RecordPage' AND EntityDefinitionId='${queryEntityId}' ORDER BY MasterLabel`;
   const flexiPath = `/services/data/v${apiVersion}/tooling/query?q=${encodeURIComponent(flexiSoql)}`;
 
   const flexiResponse = await salesforceGetJson({
@@ -229,5 +260,34 @@ export async function fetchFlexiPageCandidates(params: {
     return flexiResponse;
   }
 
-  return parseFlexiPageCandidatesResponse(flexiResponse.data);
+  const parsed = parseFlexiPageCandidatesResponse(flexiResponse.data);
+  if (!parsed.ok) {
+    return parsed;
+  }
+
+  return {
+    ok: true,
+    data: {
+      candidates: parsed.data,
+      entityDefinitionId: resolvedDurableId,
+    },
+  };
+}
+
+/**
+ * Queries RecordPage FlexiPage candidates for an object via the Salesforce Tooling API.
+ * Results are always candidates because FlexiPage alone does not indicate active App/Profile/RecordType assignment.
+ */
+export async function fetchFlexiPageCandidates(params: {
+  apiHost: string;
+  sid: string;
+  apiVersion: string;
+  objectApiName: string;
+  fetchFn?: FetchFn;
+}): Promise<Result<FlexiPageCandidate[]>> {
+  const result = await fetchFlexiPageCandidatesWithEntity(params);
+  if (!result.ok) {
+    return result;
+  }
+  return { ok: true, data: result.data.candidates };
 }

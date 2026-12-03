@@ -95,3 +95,26 @@ Every Salesforce assumption in `SPEC.md` is tracked here until verified against 
 - **Confidence:** `low`–`medium` without live org verification (additionally requires knowing the active Lightning App and User Profile in context, plus admin/metadata read permissions).
 - **Limitations:** Cannot confirm the active Lightning App from URL alone in all navigation flows; querying `CustomApplication` metadata across apps adds multiple API round-trips and fails for users without setup/metadata access.
 - **Decision:** **Deferred / Not Adopted for v1** — keep the **Possible match** `FlexiPage` candidates list until live org testing verifies reliable App/Profile/RecordType override resolution.
+
+---
+
+## 6. Salesforce CLI Retrieve & Setup / App Builder URL Verification (Developer Quick Actions)
+
+### Metadata API Type Names (`sf project retrieve start --metadata <Type>:<Member>`)
+Verified against Salesforce CLI (`sf`) documentation:
+- **Custom LWC:** `LightningComponentBundle:<camelCaseName>` (e.g., `sf project retrieve start --metadata LightningComponentBundle:myComponent`).
+- **Custom Aura:** `AuraDefinitionBundle:<BundleName>` (note: Lightning DOM renders custom org Aura `c:MyAuraCmp` in `data-aura-class` as `cMyAuraCmp`; standard Salesforce Aura components such as `forceChatterFeed` and anonymous `data-aura-rendered-by` nodes cannot be retrieved and are disabled in the UI).
+- **Lightning Record Page:** `FlexiPage:<DeveloperName>` (e.g., `sf project retrieve start --metadata FlexiPage:Account_Enterprise_Page`).
+- **Page Layout:** `Layout:<ObjectApiName>-<LayoutName>` (hyphen separator, not dot; quoted when the name contains spaces, e.g., `sf project retrieve start --metadata "Layout:Account-Enterprise Account Layout"`).
+- **Non-retrievable items:** Managed package (`managed_package`), base Lightning (`lightning-*`), standard Salesforce platform (`force-*`, `flexipage-*`, `records-*`, `forcegenerated-*`, `runtime_*`), standard Aura, and `other` components are disabled with an explanatory tooltip.
+
+### Setup & Lightning App Builder URL Formats
+- **Verified Setup URLs (documented & shipped):**
+  - Object Manager object view: `/lightning/setup/ObjectManager/<ObjectOrEntityDurableId>/view` (custom `__c` objects use `EntityDefinition.DurableId`; omitted if `DurableId` is unavailable).
+  - Object Manager Page Layouts list: `/lightning/setup/ObjectManager/<ObjectOrEntityDurableId>/PageLayouts/view`.
+  - Setup Lightning Pages list: `/lightning/setup/FlexiPageList/home`.
+  - Setup Lightning Components list (for custom LWCs): `/lightning/setup/LightningComponentBundles/home`.
+- **Unverified Deep-Link URLs (omitted per policy — live org verification pending):**
+  - Direct Page Layout detail URL (`/lightning/setup/ObjectManager/<obj>/PageLayouts/<layoutId>/view`): not reliably verified in public Salesforce docs across standard/custom objects; omitted in favor of `.../PageLayouts/view`.
+  - Direct Lightning App Builder URL (`/visualEditor/appBuilder.app?id=<0M0>` vs `/lightning/setup/FlexiPages/page?address=%2FvisualEditor%2FappBuilder.app%3FpageId%3D<0M0>`): internal One.app/VisualEditor routing is undocumented as a stable contract and varies across releases; omitted in favor of `/lightning/setup/FlexiPageList/home`.
+  - Direct LWC / Aura bundle Setup detail URL: requires querying `LightningComponentBundle.Id` / `AuraDefinitionBundle.Id` and live verification; omitted in favor of `/lightning/setup/LightningComponentBundles/home` (and omitted for Aura).

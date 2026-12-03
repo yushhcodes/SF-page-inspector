@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CheckIcon, CopyIcon } from '@/ui/components/Icons';
 
@@ -8,6 +9,7 @@ interface CopyButtonProps {
   className?: string;
   inlineText?: string;
   showCopiedLabel?: boolean;
+  icon?: ComponentChildren;
 }
 
 const COPIED_RESET_MS = 1400;
@@ -19,6 +21,7 @@ export function CopyButton({
   className = '',
   inlineText,
   showCopiedLabel = true,
+  icon,
 }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
@@ -62,8 +65,9 @@ export function CopyButton({
       aria-label={copied ? `${label} — Copied` : label}
       title={copied ? 'Copied' : (title ?? label)}
     >
+      {icon !== undefined && !copied ? icon : null}
       {inlineText !== undefined && <span class="sfpi-inline-copy-text">{inlineText}</span>}
-      {copied ? <CheckIcon /> : <CopyIcon />}
+      {copied ? <CheckIcon /> : icon === undefined ? <CopyIcon /> : null}
       {copied && showCopiedLabel && <span class="sfpi-copied-feedback">Copied</span>}
     </button>
   );

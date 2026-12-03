@@ -93,20 +93,27 @@ PageLens/ (sf-page-inspector)
 ├── src/
 │   ├── entrypoints/
 │   │   ├── background.ts
-│   │   ├── content.ts
+│   │   ├── content.tsx
 │   │   └── sidepanel/
 │   │       ├── index.html
 │   │       ├── main.tsx
-│   │       ├── App.tsx
-│   │       └── components/
-│   │           ├── PageHeader.tsx
-│   │           ├── ComponentList.tsx
-│   │           ├── ComponentRow.tsx
-│   │           ├── FilterBar.tsx
-│   │           └── ExportButton.tsx
+│   │       └── App.tsx
+│   ├── ui/
+│   │   ├── InspectorApp.tsx
+│   │   ├── inspector.css
+│   │   └── components/
+│   │       ├── ComponentDetailCard.tsx
+│   │       ├── ComponentList.tsx
+│   │       ├── ComponentRow.tsx
+│   │       ├── CopyButton.tsx
+│   │       ├── ExportMenu.tsx
+│   │       ├── FilterBar.tsx
+│   │       ├── Icons.tsx
+│   │       └── PageHeader.tsx
 │   ├── lib/
 │   │   ├── salesforce/
 │   │   │   ├── client.ts
+│   │   │   ├── quickActions.ts
 │   │   │   ├── session.ts
 │   │   │   ├── uiApi.ts
 │   │   │   └── tooling.ts
@@ -115,6 +122,7 @@ PageLens/ (sf-page-inspector)
 │   │   │   ├── categorize.ts
 │   │   │   ├── naming.ts
 │   │   │   └── highlight.ts
+│   │   ├── export.ts
 │   │   ├── url.ts
 │   │   ├── messages.ts
 │   │   └── cache.ts

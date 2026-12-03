@@ -358,6 +358,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
     const matchedGroup = grouped.find((group) => group.key === selectedKey);
     if (matchedGroup !== undefined) {
       return {
+        name: matchedGroup.name,
         displayName: matchedGroup.displayName,
         rawTag: matchedGroup.rawTag,
         namespace: matchedGroup.namespace,
@@ -368,6 +369,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
     }
     if (selectedFallback !== null && getComponentGroupKey(selectedFallback) === selectedKey) {
       return {
+        name: selectedFallback.name,
         displayName: selectedFallback.displayName,
         rawTag: selectedFallback.rawTag,
         namespace: selectedFallback.namespace,
@@ -583,6 +585,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
       {selectedDetails !== null && (
         <ComponentDetailCard
           component={selectedDetails}
+          orgHost={pageContext?.orgHost ?? null}
           onClose={() => {
             setSelectedKey(null);
             setSelectedFallback(null);
