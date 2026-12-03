@@ -259,3 +259,18 @@ export function ChevronIcon({ collapsed }: { collapsed: boolean }) {
     </svg>
   );
 }
+
+export function CrosshairIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="4.5" stroke="currentColor" stroke-width="1.4" />
+      <path
+        d="M8 1.5V3.5M8 12.5V14.5M1.5 8H3.5M12.5 8H14.5"
+        stroke="currentColor"
+        stroke-width="1.4"
+        stroke-linecap="round"
+      />
+      <circle cx="8" cy="8" r="1.2" fill="currentColor" />
+    </svg>
+  );
+}

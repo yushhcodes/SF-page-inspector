@@ -96,6 +96,16 @@ export function App() {
         void chrome.tabs.sendMessage(tabId, { type: 'CLEAR_HIGHLIGHT' }).catch(() => undefined);
       },
 
+      setInspectMode: (enabled) => {
+        const tabId = activeTabIdRef.current;
+        if (tabId === null) {
+          return;
+        }
+        void chrome.tabs
+          .sendMessage(tabId, { type: 'SET_INSPECT_MODE', payload: { enabled } })
+          .catch(() => undefined);
+      },
+
       subscribeUpdates: (handlers) => {
         let navTimer: number | null = null;
 
@@ -104,7 +114,7 @@ export function App() {
           sender: chrome.runtime.MessageSender,
         ): void => {
           const parsed = parseExtensionMessage(rawMessage);
-          if (!parsed.ok || parsed.data.type !== 'COMPONENTS_UPDATED') {
+          if (!parsed.ok) {
             return;
           }
           if (
@@ -114,7 +124,16 @@ export function App() {
           ) {
             return;
           }
-          handlers.onComponentsUpdated(parsed.data.payload);
+          if (parsed.data.type === 'COMPONENTS_UPDATED') {
+            handlers.onComponentsUpdated(parsed.data.payload);
+            return;
+          }
+          if (parsed.data.type === 'COMPONENT_IDENTIFIED') {
+            handlers.onComponentIdentified(
+              parsed.data.payload.component,
+              parsed.data.payload.inspectCancelled,
+            );
+          }
         };
 
         const handleTabUpdated = (tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo): void => {

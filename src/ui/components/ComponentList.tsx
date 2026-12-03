@@ -1,23 +1,43 @@
+import { useEffect, useRef } from 'preact/hooks';
 import { ComponentRow } from '@/ui/components/ComponentRow';
 import type { GroupedComponent } from '@/lib/dom/categorize';
 
 interface ComponentListProps {
   components: readonly GroupedComponent[];
   totalBeforeFilter: number;
+  selectedKey: string | null;
   onResetFilters: () => void;
   onHoverComponent: (componentId: string) => void;
   onLeaveComponent: () => void;
-  onSelectComponent: (componentId: string) => void;
+  onSelectComponent: (component: GroupedComponent) => void;
 }
 
 export function ComponentList({
   components,
   totalBeforeFilter,
+  selectedKey,
   onResetFilters,
   onHoverComponent,
   onLeaveComponent,
   onSelectComponent,
 }: ComponentListProps) {
+  const listRef = useRef<HTMLUListElement | null>(null);
+
+  useEffect(() => {
+    if (selectedKey === null || listRef.current === null) {
+      return;
+    }
+    const items = listRef.current.querySelectorAll<HTMLLIElement>('[data-component-key]');
+    for (const item of items) {
+      if (item.getAttribute('data-component-key') === selectedKey) {
+        if (typeof item.scrollIntoView === 'function') {
+          item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        break;
+      }
+    }
+  }, [selectedKey, components]);
+
   if (totalBeforeFilter === 0) {
     return (
       <div class="sfpi-empty-state">
@@ -40,11 +60,12 @@ export function ComponentList({
   }
 
   return (
-    <ul class="sfpi-list" aria-label="Detected components">
+    <ul class="sfpi-list" ref={listRef} aria-label="Detected components">
       {components.map((component) => (
         <ComponentRow
           key={component.key}
           component={component}
+          selected={selectedKey === component.key}
           onHover={onHoverComponent}
           onLeave={onLeaveComponent}
           onSelect={onSelectComponent}

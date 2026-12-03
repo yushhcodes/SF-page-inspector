@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { scanDocument, scanDom } from '@/lib/dom/scanner';
+import {
+  findNearestComponent,
+  findNearestComponentFromPath,
+  scanDocument,
+  scanDom,
+} from '@/lib/dom/scanner';
 
 const FIXTURE_HTML = readFileSync(
   resolve(__dirname, '../fixtures/lightning-record-page.html'),
@@ -127,5 +132,87 @@ describe('scanDocument', () => {
       'https://example.lightning.force.com/lightning/page/home',
     );
     expect(result.components.map((c) => c.displayName)).toEqual(['realComp']);
+  });
+});
+
+describe('findNearestComponent', () => {
+  it('walks up across open shadowRoot boundaries to find the nearest custom element', () => {
+    document.body.innerHTML = '';
+    const outer = document.createElement('c-account-card');
+    const outerShadow = outer.attachShadow({ mode: 'open' });
+    const btn = document.createElement('lightning-button');
+    const btnShadow = btn.attachShadow({ mode: 'open' });
+    const innerSpan = document.createElement('span');
+    innerSpan.textContent = 'Save';
+    btnShadow.appendChild(innerSpan);
+    outerShadow.appendChild(btn);
+    document.body.appendChild(outer);
+
+    const scanOutput = scanDom(
+      document.body,
+      'https://example.lightning.force.com/lightning/r/Account/001000000000001AAA/view',
+    );
+
+    const match = findNearestComponent(innerSpan, scanOutput);
+    expect(match).not.toBeNull();
+    expect(match?.element).toBe(btn);
+    expect(match?.component).toMatchObject({
+      displayName: 'lightning/button',
+      rawTag: 'lightning-button',
+      namespace: 'lightning',
+      category: 'base_lwc',
+      inShadowDom: true,
+    });
+  });
+
+  it('finds nearest Aura element from composedPath when no child custom element exists', () => {
+    document.body.innerHTML =
+      '<div data-aura-class="forceChatterFeed"><div class="inner"><span id="leaf">Post</span></div></div>';
+    const leaf = document.getElementById('leaf');
+    const auraWrapper = document.querySelector('[data-aura-class="forceChatterFeed"]');
+    expect(leaf).not.toBeNull();
+    expect(auraWrapper).not.toBeNull();
+    if (leaf === null || auraWrapper === null || leaf.parentElement === null) {
+      return;
+    }
+    const leafParent = leaf.parentElement;
+
+    const scanOutput = scanDom(
+      document.body,
+      'https://example.lightning.force.com/lightning/page/home',
+    );
+
+    const match = findNearestComponentFromPath(
+      [leaf, leafParent, auraWrapper, document.body],
+      scanOutput,
+    );
+    expect(match).not.toBeNull();
+    expect(match?.element).toBe(auraWrapper);
+    expect(match?.component).toMatchObject({
+      displayName: 'forceChatterFeed',
+      category: 'aura',
+      kind: 'aura',
+    });
+  });
+
+  it('returns null for elements inside highlight overlays or inspector UI hosts', () => {
+    document.body.innerHTML =
+      '<c-real-comp><span id="real-leaf"></span></c-real-comp><sfpi-inspector-host data-sfpi-ui="true"><c-fake-comp><span id="ui-leaf"></span></c-fake-comp></sfpi-inspector-host><div data-sfpi-overlay="true"><span id="overlay-leaf"></span></div>';
+
+    const scanOutput = scanDom(
+      document.body,
+      'https://example.lightning.force.com/lightning/page/home',
+    );
+    const uiLeaf = document.getElementById('ui-leaf');
+    const overlayLeaf = document.getElementById('overlay-leaf');
+    expect(uiLeaf).not.toBeNull();
+    expect(overlayLeaf).not.toBeNull();
+
+    if (uiLeaf !== null) {
+      expect(findNearestComponent(uiLeaf, scanOutput)).toBeNull();
+    }
+    if (overlayLeaf !== null) {
+      expect(findNearestComponent(overlayLeaf, scanOutput)).toBeNull();
+    }
   });
 });

@@ -4,7 +4,7 @@ import {
   UI_OVERLAY_ATTR,
   createHighlightManager,
 } from '@/lib/dom/highlight';
-import { scanDom, type ScanOutput } from '@/lib/dom/scanner';
+import { findNearestComponent, scanDom, type ScanOutput } from '@/lib/dom/scanner';
 import {
   isAckData,
   isPageContext,
@@ -15,7 +15,7 @@ import {
   type GetComponentsResponse,
 } from '@/lib/messages';
 import { SALESFORCE_MATCH_PATTERNS } from '@/lib/url';
-import type { PageContext, ScanResult } from '@/types';
+import type { PageContext, ScanResult, ScannedComponent } from '@/types';
 import { InspectorApp, type InspectorDataSource } from '@/ui/InspectorApp';
 import inspectorCss from '@/ui/inspector.css?inline';
 
@@ -81,12 +81,21 @@ export default defineContentScript({
     const updateSubscribers = new Set<{
       onComponentsUpdated: (result: ScanResult) => void;
       onUrlChanged: (url: string) => void;
+      onComponentIdentified: (
+        component: ScannedComponent | null,
+        inspectCancelled?: boolean,
+      ) => void;
     }>();
 
     // Floating overlay Shadow DOM state
     let overlayOpen = false;
     let overlayHost: HTMLElement | null = null;
     let overlayMountPoint: HTMLDivElement | null = null;
+
+    // Interactive inspect mode state
+    let inspectEnabled = false;
+    let lastHoveredEl: Element | null = null;
+    let previousBodyCursor = '';
 
     function runScan(): ScanOutput {
       const output = scanDom(document.body, window.location.href);
@@ -140,6 +149,118 @@ export default defineContentScript({
       return true;
     }
 
+    function notifyComponentIdentified(
+      component: ScannedComponent | null,
+      inspectCancelled = false,
+    ): void {
+      for (const subscriber of updateSubscribers) {
+        subscriber.onComponentIdentified(component, inspectCancelled);
+      }
+      const message: ExtensionMessage = {
+        type: 'COMPONENT_IDENTIFIED',
+        payload: {
+          component,
+          ...(inspectCancelled ? { inspectCancelled: true } : {}),
+        },
+      };
+      void chrome.runtime.sendMessage(message).catch(() => undefined);
+    }
+
+    function isPathInsideInspector(path: readonly EventTarget[]): boolean {
+      for (const target of path) {
+        if (isInspectorElement(target as Node)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function handleInspectPointerMove(event: PointerEvent): void {
+      if (!inspectEnabled) {
+        return;
+      }
+      if (isPathInsideInspector(event.composedPath())) {
+        if (lastHoveredEl !== null) {
+          lastHoveredEl = null;
+          highlightManager.clear();
+        }
+        return;
+      }
+
+      const match = findNearestComponent(event, latestScan ?? runScan());
+      if (match === null) {
+        if (lastHoveredEl !== null) {
+          lastHoveredEl = null;
+          highlightManager.clear();
+        }
+        return;
+      }
+
+      if (match.element !== lastHoveredEl) {
+        lastHoveredEl = match.element;
+        highlightManager.highlight(match.element, {
+          scrollIntoView: false,
+          label: match.component.displayName,
+        });
+      }
+    }
+
+    function handleInspectClick(event: MouseEvent): void {
+      if (!inspectEnabled) {
+        return;
+      }
+      if (isPathInsideInspector(event.composedPath())) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+
+      const match = findNearestComponent(event, latestScan ?? runScan());
+      if (match !== null) {
+        lastHoveredEl = match.element;
+        highlightManager.highlight(match.element, {
+          scrollIntoView: false,
+          label: match.component.displayName,
+        });
+        notifyComponentIdentified(match.component, false);
+      }
+    }
+
+    function handleInspectKeyDown(event: KeyboardEvent): void {
+      if (!inspectEnabled || event.key !== 'Escape') {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      setInspectMode(false);
+      notifyComponentIdentified(null, true);
+    }
+
+    function setInspectMode(enabled: boolean): void {
+      if (enabled === inspectEnabled) {
+        return;
+      }
+
+      inspectEnabled = enabled;
+      if (enabled) {
+        runScan();
+        previousBodyCursor = document.body.style.cursor;
+        document.body.style.cursor = 'crosshair';
+        window.addEventListener('pointermove', handleInspectPointerMove, true);
+        window.addEventListener('click', handleInspectClick, true);
+        window.addEventListener('keydown', handleInspectKeyDown, true);
+      } else {
+        window.removeEventListener('pointermove', handleInspectPointerMove, true);
+        window.removeEventListener('click', handleInspectClick, true);
+        window.removeEventListener('keydown', handleInspectKeyDown, true);
+        document.body.style.cursor = previousBodyCursor;
+        lastHoveredEl = null;
+        highlightManager.clear();
+      }
+    }
+
     const overlayDataSource: InspectorDataSource = {
       getInitialUrl: () => Promise.resolve(window.location.href),
 
@@ -189,10 +310,15 @@ export default defineContentScript({
         highlightManager.clear();
       },
 
+      setInspectMode: (enabled) => {
+        setInspectMode(enabled);
+      },
+
       subscribeUpdates: (handlers) => {
         const subscriber = {
           onComponentsUpdated: handlers.onComponentsUpdated,
           onUrlChanged: handlers.onUrlChanged,
+          onComponentIdentified: handlers.onComponentIdentified,
         };
         updateSubscribers.add(subscriber);
         return () => {
@@ -203,6 +329,7 @@ export default defineContentScript({
 
     function closeOverlay(): void {
       overlayOpen = false;
+      setInspectMode(false);
       highlightManager.clear();
       if (overlayMountPoint !== null) {
         render(null, overlayMountPoint);
@@ -362,6 +489,12 @@ export default defineContentScript({
 
         if (parsed.data.type === 'CLEAR_HIGHLIGHT') {
           highlightManager.clear();
+          sendResponse({ ok: true, data: { ok: true } });
+          return false;
+        }
+
+        if (parsed.data.type === 'SET_INSPECT_MODE') {
+          setInspectMode(parsed.data.payload.enabled);
           sendResponse({ ok: true, data: { ok: true } });
           return false;
         }

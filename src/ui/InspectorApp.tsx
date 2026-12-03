@@ -2,17 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   countGroupsByFilterCategory,
   filterGroupedComponents,
+  getComponentGroupKey,
   groupComponents,
   type FilterCategory,
+  type GroupedComponent,
 } from '@/lib/dom/categorize';
 import { isSalesforceUrl } from '@/lib/url';
-import type { PageContext, ScanResult } from '@/types';
+import type { PageContext, ScanResult, ScannedComponent } from '@/types';
+import {
+  ComponentDetailCard,
+  type SelectedComponentDetails,
+} from '@/ui/components/ComponentDetailCard';
 import { ComponentList } from '@/ui/components/ComponentList';
 import { ExportMenu } from '@/ui/components/ExportMenu';
 import { FilterBar } from '@/ui/components/FilterBar';
 import {
   BrandIcon,
   CloseIcon,
+  CrosshairIcon,
   ExpandIcon,
   MinimizeIcon,
   MoonIcon,
@@ -34,10 +41,12 @@ export interface InspectorDataSource {
   clearCache: () => Promise<{ ok: true } | { ok: false; message: string }>;
   highlight: (componentId: string, scrollIntoView: boolean) => void;
   clearHighlight: () => void;
+  setInspectMode: (enabled: boolean) => void;
   subscribeUpdates: (handlers: {
     onComponentsUpdated: (result: ScanResult) => void;
     onUrlChanged: (url: string) => void;
     onFullRefresh: () => void;
+    onComponentIdentified: (component: ScannedComponent | null, inspectCancelled?: boolean) => void;
   }) => () => void;
 }
 
@@ -75,6 +84,9 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
   const [activeCategory, setActiveCategory] = useState<FilterCategory | 'all'>('all');
   const [minimized, setMinimized] = useState<boolean>(false);
   const [theme, setTheme] = useState<ThemeMode>(getSystemTheme);
+  const [inspectMode, setInspectMode] = useState<boolean>(false);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedFallback, setSelectedFallback] = useState<ScannedComponent | null>(null);
 
   // Floating overlay geometry (only used in 'overlay' mode)
   const [panelWidth, setPanelWidth] = useState<number>(DEFAULT_WIDTH);
@@ -85,6 +97,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
 
   const activeUrlRef = useRef<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const filteredKeysRef = useRef<Set<string>>(new Set());
 
   const showNotice = useCallback((message: string) => {
     setNotice(message);
@@ -164,6 +177,19 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
     }
   }, []);
 
+  const toggleInspectMode = useCallback(() => {
+    setInspectMode((prev) => {
+      const next = !prev;
+      dataSource.setInspectMode(next);
+      return next;
+    });
+  }, [dataSource]);
+
+  const disableInspectMode = useCallback(() => {
+    setInspectMode(false);
+    dataSource.setInspectMode(false);
+  }, [dataSource]);
+
   useEffect(() => {
     void refresh();
 
@@ -182,11 +208,27 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
       onUrlChanged: (nextUrl) => {
         if (nextUrl !== activeUrlRef.current) {
           activeUrlRef.current = nextUrl;
+          setSelectedKey(null);
+          setSelectedFallback(null);
           void refresh();
         }
       },
       onFullRefresh: () => {
         void refresh();
+      },
+      onComponentIdentified: (component, inspectCancelled) => {
+        if (inspectCancelled === true) {
+          setInspectMode(false);
+        }
+        if (component !== null) {
+          const key = getComponentGroupKey(component);
+          setSelectedKey(key);
+          setSelectedFallback(component);
+          if (!filteredKeysRef.current.has(key)) {
+            setSearchQuery('');
+            setActiveCategory('all');
+          }
+        }
       },
     });
 
@@ -195,13 +237,16 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
       if (noticeTimerRef.current !== null) {
         window.clearTimeout(noticeTimerRef.current);
       }
+      dataSource.setInspectMode(false);
       dataSource.clearHighlight();
     };
   }, [dataSource, refresh]);
 
-  // Clear highlight when minimized or unmounted
+  // Clear highlight and inspect mode when minimized
   useEffect(() => {
     if (minimized) {
+      setInspectMode(false);
+      dataSource.setInspectMode(false);
       dataSource.clearHighlight();
     }
   }, [dataSource, minimized]);
@@ -301,6 +346,47 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
     [activeCategory, grouped, searchQuery],
   );
 
+  filteredKeysRef.current = useMemo(
+    () => new Set(filteredComponents.map((group) => group.key)),
+    [filteredComponents],
+  );
+
+  const selectedDetails = useMemo<SelectedComponentDetails | null>(() => {
+    if (selectedKey === null) {
+      return null;
+    }
+    const matchedGroup = grouped.find((group) => group.key === selectedKey);
+    if (matchedGroup !== undefined) {
+      return {
+        displayName: matchedGroup.displayName,
+        rawTag: matchedGroup.rawTag,
+        namespace: matchedGroup.namespace,
+        category: matchedGroup.category,
+        count: matchedGroup.count,
+        inShadowDom: matchedGroup.inShadowDom,
+      };
+    }
+    if (selectedFallback !== null && getComponentGroupKey(selectedFallback) === selectedKey) {
+      return {
+        displayName: selectedFallback.displayName,
+        rawTag: selectedFallback.rawTag,
+        namespace: selectedFallback.namespace,
+        category: selectedFallback.category,
+        count: 1,
+        inShadowDom: selectedFallback.inShadowDom,
+      };
+    }
+    return null;
+  }, [grouped, selectedFallback, selectedKey]);
+
+  const handleSelectRow = useCallback(
+    (component: GroupedComponent) => {
+      setSelectedKey(component.key);
+      dataSource.highlight(component.primaryId, true);
+    },
+    [dataSource],
+  );
+
   if (mode === 'overlay' && minimized) {
     return (
       <div
@@ -360,9 +446,16 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
       role={mode === 'overlay' ? 'dialog' : 'region'}
       aria-label="SF Page Inspector"
       onKeyDown={(event) => {
-        if (mode === 'overlay' && event.key === 'Escape' && onClose !== undefined) {
-          event.stopPropagation();
-          onClose();
+        if (event.key === 'Escape') {
+          if (inspectMode) {
+            event.stopPropagation();
+            disableInspectMode();
+            return;
+          }
+          if (mode === 'overlay' && onClose !== undefined) {
+            event.stopPropagation();
+            onClose();
+          }
         }
       }}
     >
@@ -389,6 +482,23 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
         </div>
 
         <div class="sfpi-toolbar">
+          <button
+            type="button"
+            class={`sfpi-inspect-btn${inspectMode ? ' active' : ''}`}
+            onClick={toggleInspectMode}
+            disabled={componentsState.status !== 'ready'}
+            aria-pressed={inspectMode}
+            aria-label="Inspect page component"
+            title={
+              inspectMode
+                ? 'Inspect mode active — hover page elements, click to select (Esc to stop)'
+                : 'Inspect element on page'
+            }
+          >
+            <CrosshairIcon />
+            <span>Inspect</span>
+          </button>
+
           <button
             type="button"
             class="sfpi-icon-btn"
@@ -456,6 +566,12 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
         </div>
       </header>
 
+      {inspectMode && (
+        <div class="sfpi-inspect-banner" role="status" aria-live="polite">
+          <span>Hover any element on the page to outline · Click to select · Esc to exit</span>
+        </div>
+      )}
+
       {notice !== null && (
         <div class="sfpi-toast" role="status" aria-live="polite">
           {notice}
@@ -463,6 +579,17 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
       )}
 
       <PageHeader context={pageContext} loading={contextLoading} />
+
+      {selectedDetails !== null && (
+        <ComponentDetailCard
+          component={selectedDetails}
+          onClose={() => {
+            setSelectedKey(null);
+            setSelectedFallback(null);
+            dataSource.clearHighlight();
+          }}
+        />
+      )}
 
       {componentsState.status === 'loading' && (
         <div class="sfpi-loading-state" role="status" aria-live="polite" aria-busy="true">
@@ -512,6 +639,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
             <ComponentList
               components={filteredComponents}
               totalBeforeFilter={grouped.length}
+              selectedKey={selectedKey}
               onResetFilters={() => {
                 setSearchQuery('');
                 setActiveCategory('all');
@@ -522,9 +650,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
               onLeaveComponent={() => {
                 dataSource.clearHighlight();
               }}
-              onSelectComponent={(id) => {
-                dataSource.highlight(id, true);
-              }}
+              onSelectComponent={handleSelectRow}
             />
           </div>
         </div>

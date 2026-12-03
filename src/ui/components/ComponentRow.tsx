@@ -4,12 +4,19 @@ import { CheckIcon, CopyIcon } from '@/ui/components/Icons';
 
 interface ComponentRowProps {
   component: GroupedComponent;
+  selected: boolean;
   onHover: (componentId: string) => void;
   onLeave: () => void;
-  onSelect: (componentId: string) => void;
+  onSelect: (component: GroupedComponent) => void;
 }
 
-export function ComponentRow({ component, onHover, onLeave, onSelect }: ComponentRowProps) {
+export function ComponentRow({
+  component,
+  selected,
+  onHover,
+  onLeave,
+  onSelect,
+}: ComponentRowProps) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = (event: MouseEvent): void => {
@@ -24,7 +31,9 @@ export function ComponentRow({ component, onHover, onLeave, onSelect }: Componen
 
   return (
     <li
-      class={`sfpi-row sfpi-cat-${component.filterCategory}`}
+      class={`sfpi-row sfpi-cat-${component.filterCategory}${selected ? ' selected' : ''}`}
+      data-component-key={component.key}
+      data-selected={selected ? 'true' : undefined}
       onMouseEnter={() => {
         onHover(component.primaryId);
       }}
@@ -34,8 +43,9 @@ export function ComponentRow({ component, onHover, onLeave, onSelect }: Componen
         class="sfpi-row-main"
         role="button"
         tabIndex={0}
+        aria-pressed={selected}
         onClick={() => {
-          onSelect(component.primaryId);
+          onSelect(component);
         }}
         onFocus={() => {
           onHover(component.primaryId);
@@ -44,7 +54,7 @@ export function ComponentRow({ component, onHover, onLeave, onSelect }: Componen
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            onSelect(component.primaryId);
+            onSelect(component);
           }
         }}
         title="Hover to outline on page · Click to scroll into view"

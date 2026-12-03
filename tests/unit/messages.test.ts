@@ -61,6 +61,69 @@ describe('parseExtensionMessage', () => {
         payload: { url: 'https://example.lightning.force.com/lightning/r/Account/001/view' },
       },
     });
+
+    expect(
+      parseExtensionMessage({
+        type: 'SET_INSPECT_MODE',
+        payload: { enabled: true },
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        type: 'SET_INSPECT_MODE',
+        payload: { enabled: true },
+      },
+    });
+
+    expect(
+      parseExtensionMessage({
+        type: 'COMPONENT_IDENTIFIED',
+        payload: {
+          component: {
+            id: 'comp-0',
+            rawTag: 'c-account-card',
+            namespace: 'c',
+            name: 'accountCard',
+            displayName: 'accountCard',
+            category: 'custom_lwc',
+            kind: 'lwc',
+            depth: 1,
+            inShadowDom: false,
+          },
+        },
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        type: 'COMPONENT_IDENTIFIED',
+        payload: {
+          component: {
+            id: 'comp-0',
+            rawTag: 'c-account-card',
+            namespace: 'c',
+            name: 'accountCard',
+            displayName: 'accountCard',
+            category: 'custom_lwc',
+            kind: 'lwc',
+            depth: 1,
+            inShadowDom: false,
+          },
+        },
+      },
+    });
+
+    expect(
+      parseExtensionMessage({
+        type: 'COMPONENT_IDENTIFIED',
+        payload: { component: null, inspectCancelled: true },
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        type: 'COMPONENT_IDENTIFIED',
+        payload: { component: null, inspectCancelled: true },
+      },
+    });
   });
 
   it('rejects null, primitives, unknown types, and malformed payloads', () => {
@@ -74,6 +137,13 @@ describe('parseExtensionMessage', () => {
     expect(parseExtensionMessage({ type: 'PAGE_URL_CHANGED', payload: { url: 42 } }).ok).toBe(
       false,
     );
+    expect(
+      parseExtensionMessage({ type: 'SET_INSPECT_MODE', payload: { enabled: 'yes' } }).ok,
+    ).toBe(false);
+    expect(
+      parseExtensionMessage({ type: 'COMPONENT_IDENTIFIED', payload: { component: { bad: true } } })
+        .ok,
+    ).toBe(false);
   });
 });
 

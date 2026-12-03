@@ -142,6 +142,8 @@ All cross-context communication is defined via discriminated unions in `src/lib/
 | `CLEAR_CACHE`        | panel/overlay -> background | none                       | `{ ok: true }` / error                    |
 | `TOGGLE_OVERLAY`     | background -> content       | none                       | `{ ok: true }` / error                    |
 | `PAGE_URL_CHANGED`   | background -> content       | `{ url: string }`          | `{ ok: true }` / error                    |
+| `SET_INSPECT_MODE`   | panel -> content            | `{ enabled: boolean }`     | `{ ok: true }` / error                    |
+| `COMPONENT_IDENTIFIED` | content -> panel          | `{ component, inspectCancelled? }` | none (push event)                  |
 
 ---
 

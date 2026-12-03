@@ -312,8 +312,45 @@ input:focus-visible,
 .sfpi-toolbar {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   flex-shrink: 0;
+}
+
+.sfpi-inspect-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  margin-right: 3px;
+  border: 1px solid var(--sfpi-border);
+  border-radius: 7px;
+  background: var(--sfpi-surface-elevated);
+  color: var(--sfpi-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.sfpi-inspect-btn:hover:not(:disabled) {
+  background: var(--sfpi-surface-hover);
+  border-color: var(--sfpi-border-strong);
+  color: var(--sfpi-text);
+}
+
+.sfpi-inspect-btn.active {
+  border-color: var(--sfpi-accent);
+  background: var(--sfpi-accent);
+  color: var(--sfpi-accent-contrast);
+}
+
+.sfpi-inspect-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .sfpi-icon-btn {
@@ -859,6 +896,11 @@ input:focus-visible,
   background: var(--sfpi-surface-hover);
 }
 
+.sfpi-row.selected {
+  background: var(--sfpi-accent-soft);
+  box-shadow: inset 2px 0 0 var(--sfpi-accent);
+}
+
 .sfpi-row-main {
   flex: 1;
   min-width: 0;
@@ -1015,6 +1057,85 @@ input:focus-visible,
 .sfpi-btn-ghost:hover {
   border-color: var(--sfpi-border-strong);
   background: var(--sfpi-surface-hover);
+}
+
+/* Inspect banner & Selected component detail card */
+.sfpi-inspect-banner {
+  padding: 6px 14px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sfpi-accent);
+  background: var(--sfpi-accent-soft);
+  border-bottom: 1px solid var(--sfpi-border);
+  flex-shrink: 0;
+}
+
+.sfpi-detail-card {
+  margin: 10px 12px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--sfpi-border-strong);
+  background: var(--sfpi-surface-elevated);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sfpi-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sfpi-detail-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sfpi-detail-eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--sfpi-accent);
+}
+
+.sfpi-detail-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--sfpi-text);
+  word-break: break-word;
+}
+
+.sfpi-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
+  margin: 0;
+}
+
+.sfpi-detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sfpi-detail-item dt {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--sfpi-text-subtle);
+}
+
+.sfpi-detail-item dd {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--sfpi-text);
+  word-break: break-word;
 }
 
 @media (prefers-reduced-motion: reduce) {

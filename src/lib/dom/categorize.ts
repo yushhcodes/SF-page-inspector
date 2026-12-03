@@ -108,13 +108,22 @@ export function getCategoryLabel(category: ComponentCategory): string {
 }
 
 /**
+ * Builds the canonical grouping key for a scanned component.
+ */
+export function getComponentGroupKey(
+  component: Pick<ScannedComponent, 'category' | 'rawTag' | 'displayName'>,
+): string {
+  return `${component.category}:${component.rawTag}:${component.displayName}`;
+}
+
+/**
  * Collapses duplicate scanned component instances into grouped entries with counts.
  */
 export function groupComponents(components: readonly ScannedComponent[]): GroupedComponent[] {
   const groups = new Map<string, GroupedComponent>();
 
   for (const component of components) {
-    const key = `${component.category}:${component.rawTag}:${component.displayName}`;
+    const key = getComponentGroupKey(component);
     const existing = groups.get(key);
     if (existing !== undefined) {
       existing.count += 1;

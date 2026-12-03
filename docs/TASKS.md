@@ -77,3 +77,28 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 - [x] Update `README.md` with install (unpacked), usage, and known limitations
 - [x] Bump version to `0.1.0`, update changelog/docs, and create git tag `v0.1.0`
 - [x] **Phase 6 Exit:** All unit tests, E2E tests, lint, type-check, and security checks pass; `v0.1.0` tagged *(mocked Chromium E2E passed; live Salesforce Developer Edition E2E skipped without env credentials)*
+
+---
+
+## Feature: Developer Quick Actions
+
+### 1. Hover / Click to Identify (Inspect Mode)
+- [x] Add pure nearest-component finder (`findNearestComponentFromPath` / `findNearestComponent`) in `src/lib/dom/scanner.ts` walking `composedPath()` across open shadow roots and ignoring `[data-sfpi-overlay]` / `[data-sfpi-ui]`
+- [x] Add `SET_INSPECT_MODE` and `COMPONENT_IDENTIFIED` typed messages and validators in `src/lib/messages.ts`
+- [x] Add interactive Inspect mode listeners (capture-phase hover outline + tooltip, click-to-select without triggering page navigation, `Esc` and toggle-off cleanup) in `src/entrypoints/content.tsx`
+- [x] Add "Inspect" toggle button, scroll-matching-row-into-view, and `src/ui/components/ComponentDetailCard.tsx` (display name, raw tag, namespace, category, instance count) in `src/ui/` and `src/entrypoints/sidepanel/App.tsx`
+- [x] Add unit tests for nearest-component finding across shadow roots and inspect messages (`tests/unit/scanner.test.ts`, `tests/unit/messages.test.ts`)
+
+### 2. Page Layout and Lightning Page (FlexiPage) Names
+- [ ] Ensure `PageHeader.tsx` explicitly labels Page Layout *(controls fields & related lists)* vs Lightning Record Page / FlexiPage *(controls components)* and labels uncertain FlexiPage candidates as **possible match**
+- [ ] Review/verify `tooling.ts` Layout `FullName` vs `Name` and FlexiPage spike findings (including assignment/override investigation notes) in `docs/SALESFORCE-NOTES.md`
+
+### 3. Copy Buttons
+- [ ] Add reusable `src/ui/components/CopyButton.tsx` with brief `"Copied"` feedback (metadata-only, never `sid` or field values)
+- [ ] Add one-click copy buttons in `PageHeader.tsx` for object API name, record ID, record type name, record type developer name, layout name, and FlexiPage API name / candidate developer names
+
+### 4. Open in Setup / App Builder and Retrieve Command
+- [ ] Verify metadata type names (`LightningComponentBundle`, `AuraDefinitionBundle`, `FlexiPage`, `Layout`) and Setup / App Builder URL formats against Salesforce docs / live org and record findings in `docs/SALESFORCE-NOTES.md` (omitting unverified URLs and logging rationale in `docs/DECISIONS.md`)
+- [ ] Implement pure command and URL builders in `src/lib/salesforce/quickActions.ts` (including disabled state + tooltip for managed package and standard Salesforce components)
+- [ ] Wire "Open in Setup" / "Open in Lightning App Builder" links and "Copy retrieve command" buttons into `ComponentDetailCard.tsx` and `PageHeader.tsx`
+- [ ] Add unit tests for command builder and URL builder (`tests/unit/quickActions.test.ts`)

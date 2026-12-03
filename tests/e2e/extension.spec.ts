@@ -223,6 +223,27 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       await overlayDialog.getByText('accountHealthBanner').hover();
       await expect(sfPage.locator('[data-sfpi-overlay="true"]')).toBeVisible();
 
+      // 4b. Inspect mode: hover/click inside Shadow DOM identifies component & shows detail card, Esc cleans up
+      const inspectBtn = overlayDialog.getByRole('button', { name: 'Inspect page component' });
+      await inspectBtn.click();
+      await expect(inspectBtn).toHaveAttribute('aria-pressed', 'true');
+
+      const shadowWidget = sfPage.locator('c-shadow-inner-widget');
+      await shadowWidget.hover();
+      await expect(sfPage.locator('[data-sfpi-overlay="true"]')).toContainText('shadowInnerWidget');
+
+      await shadowWidget.click();
+      const detailCard = overlayDialog.getByRole('region', { name: 'Selected component details' });
+      await expect(detailCard).toBeVisible();
+      await expect(detailCard).toContainText('shadowInnerWidget');
+      await expect(detailCard).toContainText('<c-shadow-inner-widget>');
+      await expect(detailCard).toContainText('Custom LWC');
+      await expect(detailCard).toContainText('1 time');
+
+      await sfPage.keyboard.press('Escape');
+      await expect(inspectBtn).toHaveAttribute('aria-pressed', 'false');
+      await expect(sfPage.locator('[data-sfpi-overlay="true"]')).toHaveCount(0);
+
       // 5. Light / Dark mode toggle beside Rescan page
       const rescanBtn = overlayDialog.getByRole('button', { name: 'Rescan page' });
       const themeBtn = overlayDialog.getByRole('button', { name: /Switch to (dark|light) mode/ });

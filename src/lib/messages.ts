@@ -21,7 +21,12 @@ export type ExtensionMessage =
   | { type: 'GET_PAGE_CONTEXT'; payload: { tabUrl: string } }
   | { type: 'CLEAR_CACHE' }
   | { type: 'TOGGLE_OVERLAY' }
-  | { type: 'PAGE_URL_CHANGED'; payload: { url: string } };
+  | { type: 'PAGE_URL_CHANGED'; payload: { url: string } }
+  | { type: 'SET_INSPECT_MODE'; payload: { enabled: boolean } }
+  | {
+      type: 'COMPONENT_IDENTIFIED';
+      payload: { component: ScannedComponent | null; inspectCancelled?: boolean };
+    };
 
 export type GetComponentsResponse = Result<ScanResult>;
 export type AckResponse = Result<{ ok: true }>;
@@ -252,6 +257,68 @@ export function parseExtensionMessage(input: unknown): Result<ExtensionMessage> 
       return {
         ok: true,
         data: { type: 'PAGE_URL_CHANGED', payload: { url: input.payload.url } },
+      };
+    }
+
+    case 'SET_INSPECT_MODE': {
+      if (!isRecord(input.payload) || typeof input.payload.enabled !== 'boolean') {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_MESSAGE',
+            message: 'SET_INSPECT_MODE payload must include a boolean enabled.',
+          },
+        };
+      }
+      return {
+        ok: true,
+        data: { type: 'SET_INSPECT_MODE', payload: { enabled: input.payload.enabled } },
+      };
+    }
+
+    case 'COMPONENT_IDENTIFIED': {
+      if (!isRecord(input.payload)) {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_MESSAGE',
+            message: 'COMPONENT_IDENTIFIED payload must be an object.',
+          },
+        };
+      }
+      const rawComponent = input.payload.component;
+      if (rawComponent !== null && !isScannedComponent(rawComponent)) {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_MESSAGE',
+            message: 'COMPONENT_IDENTIFIED payload component must be a ScannedComponent or null.',
+          },
+        };
+      }
+      if (
+        input.payload.inspectCancelled !== undefined &&
+        typeof input.payload.inspectCancelled !== 'boolean'
+      ) {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_MESSAGE',
+            message: 'COMPONENT_IDENTIFIED inspectCancelled must be a boolean when provided.',
+          },
+        };
+      }
+      return {
+        ok: true,
+        data: {
+          type: 'COMPONENT_IDENTIFIED',
+          payload: {
+            component: rawComponent,
+            ...(input.payload.inspectCancelled !== undefined
+              ? { inspectCancelled: input.payload.inspectCancelled }
+              : {}),
+          },
+        },
       };
     }
 
