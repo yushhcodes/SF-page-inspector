@@ -211,6 +211,41 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       await expect(
         overlayDialog.getByText('Account Enterprise Page', { exact: true }),
       ).toBeVisible();
+
+      // 3b. Metadata copy buttons with "Copied" feedback (metadata only, never sid or field values)
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      const copyObjectBtn = overlayDialog.getByRole('button', {
+        name: 'Copy object API name Account',
+      });
+      await copyObjectBtn.click();
+      await expect(copyObjectBtn).toContainText('Copied');
+      expect(await sfPage.evaluate(() => navigator.clipboard.readText())).toBe('Account');
+
+      await overlayDialog
+        .getByRole('button', { name: 'Copy layout name Account-Enterprise Account Layout' })
+        .click();
+      expect(await sfPage.evaluate(() => navigator.clipboard.readText())).toBe(
+        'Account-Enterprise Account Layout',
+      );
+
+      await overlayDialog
+        .getByRole('button', { name: 'Copy FlexiPage API name Account_Enterprise_Page' })
+        .click();
+      expect(await sfPage.evaluate(() => navigator.clipboard.readText())).toBe(
+        'Account_Enterprise_Page',
+      );
+
+      await expect(
+        overlayDialog.getByRole('button', { name: 'Copy record type name Enterprise Account' }),
+      ).toBeVisible();
+      await expect(
+        overlayDialog.getByRole('button', {
+          name: 'Copy record type developer name Enterprise_Account',
+        }),
+      ).toBeVisible();
+      await expect(
+        overlayDialog.getByRole('button', { name: 'Copy Record ID 001000000000001AAA' }),
+      ).toBeVisible();
       await expect(overlayDialog.getByText('shadowInnerWidget')).toBeVisible();
       await expect(overlayDialog.getByText('accountHealthBanner')).toBeVisible();
 

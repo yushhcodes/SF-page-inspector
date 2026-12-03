@@ -1,5 +1,6 @@
 import { getCategoryLabel, toFilterCategory } from '@/lib/dom/categorize';
 import type { ComponentCategory } from '@/types';
+import { CopyButton } from '@/ui/components/CopyButton';
 import { CloseIcon } from '@/ui/components/Icons';
 
 export interface SelectedComponentDetails {
@@ -24,7 +25,14 @@ export function ComponentDetailCard({ component, onClose }: ComponentDetailCardP
       <div class="sfpi-detail-head">
         <div class="sfpi-detail-title-wrap">
           <span class="sfpi-detail-eyebrow">Selected Component</span>
-          <span class="sfpi-detail-name">{component.displayName}</span>
+          <span class="sfpi-meta-inline">
+            <span class="sfpi-detail-name">{component.displayName}</span>
+            <CopyButton
+              value={component.displayName}
+              label={`Copy component name ${component.displayName}`}
+              title={`Copy ${component.displayName}`}
+            />
+          </span>
         </div>
         <button
           type="button"

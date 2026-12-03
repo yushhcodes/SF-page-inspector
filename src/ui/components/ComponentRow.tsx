@@ -1,6 +1,5 @@
-import { useState } from 'preact/hooks';
 import { getCategoryLabel, type GroupedComponent } from '@/lib/dom/categorize';
-import { CheckIcon, CopyIcon } from '@/ui/components/Icons';
+import { CopyButton } from '@/ui/components/CopyButton';
 
 interface ComponentRowProps {
   component: GroupedComponent;
@@ -17,18 +16,6 @@ export function ComponentRow({
   onLeave,
   onSelect,
 }: ComponentRowProps) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = (event: MouseEvent): void => {
-    event.stopPropagation();
-    void navigator.clipboard.writeText(component.displayName).then(() => {
-      setCopied(true);
-      window.setTimeout(() => {
-        setCopied(false);
-      }, 1200);
-    });
-  };
-
   return (
     <li
       class={`sfpi-row sfpi-cat-${component.filterCategory}${selected ? ' selected' : ''}`}
@@ -82,15 +69,12 @@ export function ComponentRow({
         </div>
       </div>
 
-      <button
-        type="button"
-        class={`sfpi-copy-btn${copied ? ' copied' : ''}`}
-        onClick={handleCopy}
-        aria-label={`Copy component name ${component.displayName}`}
-        title={copied ? 'Copied!' : `Copy ${component.displayName}`}
-      >
-        {copied ? <CheckIcon /> : <CopyIcon />}
-      </button>
+      <CopyButton
+        value={component.displayName}
+        label={`Copy component name ${component.displayName}`}
+        title={`Copy ${component.displayName}`}
+        className="sfpi-copy-btn"
+      />
     </li>
   );
 }

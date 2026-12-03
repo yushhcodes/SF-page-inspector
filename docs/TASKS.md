@@ -94,8 +94,8 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 - [x] Review/verify `tooling.ts` Layout `FullName` vs `Name` and FlexiPage spike findings (including assignment/override investigation notes) in `docs/SALESFORCE-NOTES.md`
 
 ### 3. Copy Buttons
-- [ ] Add reusable `src/ui/components/CopyButton.tsx` with brief `"Copied"` feedback (metadata-only, never `sid` or field values)
-- [ ] Add one-click copy buttons in `PageHeader.tsx` for object API name, record ID, record type name, record type developer name, layout name, and FlexiPage API name / candidate developer names
+- [x] Add reusable `src/ui/components/CopyButton.tsx` with brief `"Copied"` feedback (metadata-only, never `sid` or field values)
+- [x] Add one-click copy buttons in `PageHeader.tsx` for object API name, record ID, record type name, record type developer name, layout name, and FlexiPage API name / candidate developer names
 
 ### 4. Open in Setup / App Builder and Retrieve Command
 - [ ] Verify metadata type names (`LightningComponentBundle`, `AuraDefinitionBundle`, `FlexiPage`, `Layout`) and Setup / App Builder URL formats against Salesforce docs / live org and record findings in `docs/SALESFORCE-NOTES.md` (omitting unverified URLs and logging rationale in `docs/DECISIONS.md`)

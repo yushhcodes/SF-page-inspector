@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { formatErrorGuidance } from '@/lib/salesforce/client';
 import type { LightningPageType, PageContext } from '@/types';
-import { CheckIcon, ChevronIcon, CopyIcon } from '@/ui/components/Icons';
+import { CopyButton } from '@/ui/components/CopyButton';
+import { ChevronIcon } from '@/ui/components/Icons';
 
 interface PageHeaderProps {
   context: PageContext | null;
@@ -34,7 +35,6 @@ function formatPageTypeLabel(pageType: LightningPageType): string {
 export function PageHeader({ context, loading }: PageHeaderProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [showAllCandidates, setShowAllCandidates] = useState(false);
-  const [copiedId, setCopiedId] = useState(false);
 
   if (loading && context === null) {
     return (
@@ -51,18 +51,6 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
     return null;
   }
 
-  const handleCopyRecordId = (): void => {
-    if (context.recordId === null) {
-      return;
-    }
-    void navigator.clipboard.writeText(context.recordId).then(() => {
-      setCopiedId(true);
-      window.setTimeout(() => {
-        setCopiedId(false);
-      }, 1200);
-    });
-  };
-
   const candidates = context.flexiPage.candidates;
   const visibleCandidates = showAllCandidates
     ? candidates
@@ -75,20 +63,24 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
         <div class="sfpi-context-title-row">
           <div class="sfpi-context-identity">
             <span class="sfpi-object-name">{context.objectApiName ?? 'Lightning Page'}</span>
+            {context.objectApiName !== null && (
+              <CopyButton
+                value={context.objectApiName}
+                label={`Copy object API name ${context.objectApiName}`}
+                title={`Copy object API name (${context.objectApiName})`}
+              />
+            )}
             <span class="sfpi-pill sfpi-pill-accent">{formatPageTypeLabel(context.pageType)}</span>
           </div>
 
           {context.recordId !== null && (
-            <button
-              type="button"
-              class="sfpi-id-pill mono"
-              onClick={handleCopyRecordId}
+            <CopyButton
+              value={context.recordId}
+              inlineText={context.recordId}
+              label={`Copy Record ID ${context.recordId}`}
               title={`Copy Record ID (${context.recordId})`}
-              aria-label={`Copy Record ID ${context.recordId}`}
-            >
-              <span>{context.recordId}</span>
-              {copiedId ? <CheckIcon /> : <CopyIcon />}
-            </button>
+              className="sfpi-id-pill mono"
+            />
           )}
         </div>
 
@@ -126,12 +118,25 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
             <dt>Record Type</dt>
             <dd>
               {context.recordType !== null ? (
-                <span title={`ID: ${context.recordType.id}`}>
-                  <span class="sfpi-meta-strong">{context.recordType.name}</span>
+                <div class="sfpi-meta-value-wrap" title={`ID: ${context.recordType.id}`}>
+                  <span class="sfpi-meta-inline">
+                    <span class="sfpi-meta-strong">{context.recordType.name}</span>
+                    <CopyButton
+                      value={context.recordType.name}
+                      label={`Copy record type name ${context.recordType.name}`}
+                      title={`Copy record type name (${context.recordType.name})`}
+                    />
+                  </span>
                   {context.recordType.developerName !== null && (
-                    <span class="sfpi-meta-muted mono"> ({context.recordType.developerName})</span>
+                    <CopyButton
+                      value={context.recordType.developerName}
+                      inlineText={context.recordType.developerName}
+                      label={`Copy record type developer name ${context.recordType.developerName}`}
+                      title={`Copy record type developer name (${context.recordType.developerName})`}
+                      className="sfpi-chip-copy mono"
+                    />
                   )}
-                </span>
+                </div>
               ) : (
                 <span class="sfpi-meta-muted">—</span>
               )}
@@ -146,6 +151,7 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
             <dd>
               {context.layoutName !== null ? (
                 <span
+                  class="sfpi-meta-inline"
                   title={
                     context.layoutId !== null
                       ? `Layout ID: ${context.layoutId} — controls fields, related lists & buttons`
@@ -153,6 +159,11 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
                   }
                 >
                   <span class="sfpi-meta-strong">{context.layoutName}</span>
+                  <CopyButton
+                    value={context.layoutName}
+                    label={`Copy layout name ${context.layoutName}`}
+                    title={`Copy layout name (${context.layoutName})`}
+                  />
                 </span>
               ) : context.layoutId !== null ? (
                 <span class="mono sfpi-meta-muted">{context.layoutId}</span>
@@ -172,14 +183,27 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
             </dt>
             <dd>
               {context.flexiPage.status === 'resolved' && context.flexiPage.name !== null ? (
-                <span class="sfpi-meta-strong">{context.flexiPage.name}</span>
+                <span class="sfpi-meta-inline">
+                  <span class="sfpi-meta-strong">{context.flexiPage.name}</span>
+                  <CopyButton
+                    value={context.flexiPage.name}
+                    label={`Copy FlexiPage API name ${context.flexiPage.name}`}
+                    title={`Copy FlexiPage API name (${context.flexiPage.name})`}
+                  />
+                </span>
               ) : context.flexiPage.status === 'candidates' && candidates.length > 0 ? (
                 <div class="sfpi-candidates">
                   <ul class="sfpi-candidate-list">
                     {visibleCandidates.map((candidate) => (
                       <li key={candidate.id} class="sfpi-candidate-item">
-                        <span>{candidate.masterLabel}</span>
-                        <span class="sfpi-meta-muted mono"> · {candidate.developerName}</span>
+                        <span class="sfpi-candidate-label">{candidate.masterLabel}</span>
+                        <CopyButton
+                          value={candidate.developerName}
+                          inlineText={candidate.developerName}
+                          label={`Copy FlexiPage API name ${candidate.developerName}`}
+                          title={`Copy FlexiPage API name (${candidate.developerName})`}
+                          className="sfpi-chip-copy mono"
+                        />
                       </li>
                     ))}
                   </ul>

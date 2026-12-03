@@ -657,6 +657,74 @@ input:focus-visible,
   font-size: 11px;
 }
 
+.sfpi-meta-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.sfpi-meta-value-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.sfpi-inline-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--sfpi-text-subtle);
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 110ms ease,
+    border-color 110ms ease,
+    color 110ms ease;
+}
+
+.sfpi-inline-copy:hover {
+  background: var(--sfpi-surface-hover);
+  border-color: var(--sfpi-border);
+  color: var(--sfpi-text);
+}
+
+.sfpi-inline-copy.copied {
+  color: var(--sfpi-accent);
+}
+
+.sfpi-inline-copy-text {
+  word-break: break-all;
+}
+
+.sfpi-copied-feedback {
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--sfpi-accent);
+  white-space: nowrap;
+}
+
+.sfpi-chip-copy {
+  padding: 1px 6px;
+  border-color: var(--sfpi-border);
+  background: var(--sfpi-surface-elevated);
+  color: var(--sfpi-text-muted);
+  font-size: 10.5px;
+}
+
+.sfpi-chip-copy:hover {
+  border-color: var(--sfpi-border-strong);
+  color: var(--sfpi-text);
+}
+
 .sfpi-candidates {
   display: flex;
   flex-direction: column;
@@ -668,11 +736,19 @@ input:focus-visible,
   padding-left: 14px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .sfpi-candidate-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   font-size: 12px;
+}
+
+.sfpi-candidate-label {
+  font-weight: 500;
 }
 
 .sfpi-link-btn {
@@ -994,9 +1070,9 @@ input:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
+  min-width: 26px;
   height: 26px;
-  padding: 0;
+  padding: 0 5px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
