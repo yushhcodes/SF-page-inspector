@@ -202,6 +202,9 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       // Resolved Salesforce context + shadow DOM components appear cleanly
       await expect(overlayDialog.getByText('Account', { exact: true })).toBeVisible();
       await expect(overlayDialog.getByText('Enterprise Account', { exact: true })).toBeVisible();
+      await expect(overlayDialog.getByText('controls fields & related lists')).toBeVisible();
+      await expect(overlayDialog.getByText('controls components')).toBeVisible();
+      await expect(overlayDialog.getByText('Possible match', { exact: true })).toBeVisible();
       await expect(
         overlayDialog.getByText('Account-Enterprise Account Layout', { exact: true }),
       ).toBeVisible();

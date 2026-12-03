@@ -20,6 +20,7 @@ export interface CachedLayoutMetadata {
   recordTypeDeveloperName: string | null;
   layoutId: string;
   layoutName: string;
+  layoutFullName?: string | null;
   cachedAt: number;
 }
 
@@ -68,6 +69,9 @@ function isCachedLayoutMetadata(value: unknown): value is CachedLayoutMetadata {
     (value.recordTypeDeveloperName === null || typeof value.recordTypeDeveloperName === 'string') &&
     typeof value.layoutId === 'string' &&
     typeof value.layoutName === 'string' &&
+    (value.layoutFullName === undefined ||
+      value.layoutFullName === null ||
+      typeof value.layoutFullName === 'string') &&
     typeof value.cachedAt === 'number' &&
     Number.isFinite(value.cachedAt)
   );
@@ -180,6 +184,7 @@ export async function setCachedLayoutMetadata(
     recordTypeDeveloperName: entry.recordTypeDeveloperName,
     layoutId: entry.layoutId,
     layoutName: entry.layoutName,
+    ...(entry.layoutFullName !== undefined ? { layoutFullName: entry.layoutFullName } : {}),
     cachedAt: now,
   };
 

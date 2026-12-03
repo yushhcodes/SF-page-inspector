@@ -5,6 +5,7 @@ import type { FlexiPageCandidate, Result } from '@/types';
 export interface ToolingLayout {
   id: string;
   name: string;
+  fullName: string | null;
 }
 
 const OBJECT_API_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*$/;
@@ -41,6 +42,8 @@ export function parseToolingLayoutResponse(rawJson: unknown): Result<ToolingLayo
 
   const id = typeof first.Id === 'string' ? first.Id : '';
   const name = typeof first.Name === 'string' ? first.Name : '';
+  const fullName =
+    typeof first.FullName === 'string' && first.FullName.length > 0 ? first.FullName : null;
 
   if (id.length === 0 || name.length === 0) {
     return {
@@ -54,12 +57,12 @@ export function parseToolingLayoutResponse(rawJson: unknown): Result<ToolingLayo
 
   return {
     ok: true,
-    data: { id, name },
+    data: { id, name, fullName },
   };
 }
 
 /**
- * Resolves a Page Layout's human-readable name via the Salesforce Tooling API.
+ * Resolves a Page Layout's human-readable name (and FullName when accessible) via Tooling API.
  */
 export async function fetchLayoutName(params: {
   apiHost: string;
@@ -80,16 +83,22 @@ export async function fetchLayoutName(params: {
     };
   }
 
-  const soql = `SELECT Id,Name FROM Layout WHERE Id='${layoutId}'`;
-  const path = `/services/data/v${apiVersion}/tooling/query?q=${encodeURIComponent(soql)}`;
+  const runQuery = async (fields: string) => {
+    const soql = `SELECT ${fields} FROM Layout WHERE Id='${layoutId}'`;
+    const path = `/services/data/v${apiVersion}/tooling/query?q=${encodeURIComponent(soql)}`;
+    return salesforceGetJson({
+      apiHost,
+      sid,
+      path,
+      contextLabel: 'Tooling API Layout',
+      fetchFn,
+    });
+  };
 
-  const response = await salesforceGetJson({
-    apiHost,
-    sid,
-    path,
-    contextLabel: 'Tooling API Layout',
-    fetchFn,
-  });
+  let response = await runQuery('Id,Name,FullName');
+  if (!response.ok && (response.error.status === 400 || response.error.status === 403)) {
+    response = await runQuery('Id,Name');
+  }
 
   if (!response.ok) {
     return response;

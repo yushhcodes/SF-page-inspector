@@ -90,8 +90,8 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 - [x] Add unit tests for nearest-component finding across shadow roots and inspect messages (`tests/unit/scanner.test.ts`, `tests/unit/messages.test.ts`)
 
 ### 2. Page Layout and Lightning Page (FlexiPage) Names
-- [ ] Ensure `PageHeader.tsx` explicitly labels Page Layout *(controls fields & related lists)* vs Lightning Record Page / FlexiPage *(controls components)* and labels uncertain FlexiPage candidates as **possible match**
-- [ ] Review/verify `tooling.ts` Layout `FullName` vs `Name` and FlexiPage spike findings (including assignment/override investigation notes) in `docs/SALESFORCE-NOTES.md`
+- [x] Ensure `PageHeader.tsx` explicitly labels Page Layout *(controls fields & related lists)* vs Lightning Record Page / FlexiPage *(controls components)* and labels uncertain FlexiPage candidates as **possible match**
+- [x] Review/verify `tooling.ts` Layout `FullName` vs `Name` and FlexiPage spike findings (including assignment/override investigation notes) in `docs/SALESFORCE-NOTES.md`
 
 ### 3. Copy Buttons
 - [ ] Add reusable `src/ui/components/CopyButton.tsx` with brief `"Copied"` feedback (metadata-only, never `sid` or field values)

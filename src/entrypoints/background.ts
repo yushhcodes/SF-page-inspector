@@ -72,7 +72,7 @@ async function resolveFlexiPageInfo(params: {
         status: 'candidates',
         name: null,
         candidates: cached.candidates,
-        note: 'Exact active FlexiPage could not be confirmed; showing RecordPage candidates for this object.',
+        note: 'Exact active FlexiPage could not be confirmed; showing possible matches for this object.',
       };
     }
     return {
@@ -118,7 +118,7 @@ async function resolveFlexiPageInfo(params: {
     status: 'candidates',
     name: null,
     candidates: candidatesResult.data,
-    note: 'Exact active FlexiPage could not be confirmed; showing RecordPage candidates for this object.',
+    note: 'Exact active FlexiPage could not be confirmed; showing possible matches for this object.',
   };
 }
 
@@ -192,6 +192,7 @@ async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse>
   } = recordResult.data;
 
   let layoutName: string | null = null;
+  let layoutFullName: string | null = null;
   let contextError: PageContext['contextError'];
 
   if (layoutId !== null) {
@@ -204,6 +205,7 @@ async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse>
 
     if (cached !== null) {
       layoutName = cached.layoutName;
+      layoutFullName = cached.layoutFullName ?? null;
     } else {
       const layoutResult = await fetchLayoutName({
         apiHost,
@@ -214,6 +216,7 @@ async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse>
 
       if (layoutResult.ok) {
         layoutName = layoutResult.data.name;
+        layoutFullName = layoutResult.data.fullName;
         await setCachedLayoutMetadata({
           orgHost: apiHost,
           objectApiName: resolvedObject,
@@ -222,6 +225,7 @@ async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse>
           recordTypeDeveloperName: recordType.developerName,
           layoutId,
           layoutName,
+          layoutFullName,
         });
       } else {
         contextError = layoutResult.error;
@@ -247,6 +251,7 @@ async function buildPageContext(tabUrl: string): Promise<GetPageContextResponse>
       recordType,
       layoutId,
       layoutName,
+      layoutFullName,
       flexiPage,
       ...(contextError !== undefined ? { contextError } : {}),
     },

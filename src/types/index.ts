@@ -73,6 +73,7 @@ export interface PageContext {
   recordType: RecordTypeSummary | null;
   layoutId: string | null;
   layoutName: string | null;
+  layoutFullName?: string | null;
   flexiPage: FlexiPageInfo;
   contextError?: AppError;
 }

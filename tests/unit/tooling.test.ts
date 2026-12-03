@@ -22,12 +22,32 @@ const ENTITY_DEF_FIXTURE: unknown = JSON.parse(
 );
 
 describe('parseToolingLayoutResponse', () => {
-  it('parses Id and Name from sanitized Tooling API Layout fixture', () => {
+  it('parses Id, Name, and optional FullName from sanitized Tooling API Layout fixture', () => {
     expect(parseToolingLayoutResponse(LAYOUT_FIXTURE)).toEqual({
       ok: true,
       data: {
         id: '00h000000000001AAA',
         name: 'Account-Enterprise Account Layout',
+        fullName: null,
+      },
+    });
+
+    expect(
+      parseToolingLayoutResponse({
+        records: [
+          {
+            Id: '00h000000000002AAA',
+            Name: 'Enterprise Layout',
+            FullName: 'Account-Enterprise Layout',
+          },
+        ],
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        id: '00h000000000002AAA',
+        name: 'Enterprise Layout',
+        fullName: 'Account-Enterprise Layout',
       },
     });
   });
@@ -65,12 +85,42 @@ describe('fetchLayoutName', () => {
       data: {
         id: '00h000000000001AAA',
         name: 'Account-Enterprise Account Layout',
+        fullName: null,
       },
     });
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toContain('/services/data/v63.0/tooling/query?q=');
     expect(url).toContain('00h000000000001AAA');
+    expect(url).toContain('FullName');
     expect(init?.method).toBe('GET');
+  });
+
+  it('falls back to querying Id and Name if FullName query returns 400', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify([{ message: 'No such column FullName' }]), { status: 400 }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify(LAYOUT_FIXTURE), { status: 200 }));
+
+    const result = await fetchLayoutName({
+      apiHost: 'myorg.my.salesforce.com',
+      sid: 'synthetic-sid',
+      apiVersion: '63.0',
+      layoutId: '00h000000000001AAA',
+      fetchFn: fetchMock,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[0]).not.toContain('FullName');
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        id: '00h000000000001AAA',
+        name: 'Account-Enterprise Account Layout',
+        fullName: null,
+      },
+    });
   });
 
   it('rejects invalid Salesforce Layout IDs before issuing any request', async () => {

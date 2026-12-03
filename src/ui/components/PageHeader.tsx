@@ -138,8 +138,11 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
             </dd>
           </div>
 
-          <div class="sfpi-meta-row">
-            <dt title="Controls fields, related lists &amp; buttons">Page Layout</dt>
+          <div class="sfpi-meta-row sfpi-meta-row-stack">
+            <dt title="Controls fields, related lists &amp; buttons">
+              <span>Page Layout</span>
+              <span class="sfpi-meta-role">controls fields &amp; related lists</span>
+            </dt>
             <dd>
               {context.layoutName !== null ? (
                 <span
@@ -162,8 +165,9 @@ export function PageHeader({ context, loading }: PageHeaderProps) {
           <div class="sfpi-meta-row sfpi-meta-row-stack">
             <dt title="Lightning Record Page — controls which components appear">
               <span>FlexiPage</span>
+              <span class="sfpi-meta-role">controls components</span>
               {context.flexiPage.status === 'candidates' && candidates.length > 0 && (
-                <span class="sfpi-pill sfpi-pill-muted">Candidates (unconfirmed)</span>
+                <span class="sfpi-pill sfpi-pill-muted">Possible match</span>
               )}
             </dt>
             <dd>

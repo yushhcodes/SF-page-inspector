@@ -615,7 +615,7 @@ input:focus-visible,
 
 .sfpi-meta-row {
   display: grid;
-  grid-template-columns: 88px 1fr;
+  grid-template-columns: 112px 1fr;
   align-items: baseline;
   gap: 8px;
 }
@@ -627,10 +627,18 @@ input:focus-visible,
 .sfpi-meta-row dt {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   font-size: 11px;
   font-weight: 500;
   color: var(--sfpi-text-subtle);
+}
+
+.sfpi-meta-role {
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: var(--sfpi-text-subtle);
+  opacity: 0.9;
 }
 
 .sfpi-meta-row dd {

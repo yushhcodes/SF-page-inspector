@@ -185,6 +185,10 @@ export function isPageContext(value: unknown): value is PageContext {
     return false;
   }
 
+  if (value.layoutFullName !== undefined && !isStringOrNull(value.layoutFullName)) {
+    return false;
+  }
+
   if (value.recordType !== null && !isRecordTypeSummary(value.recordType)) {
     return false;
   }
