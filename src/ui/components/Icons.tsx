@@ -1,21 +1,88 @@
-export function LayersIcon() {
+export function BrandIcon({ size = 22 }: { size?: number }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M8 1.75L14 5L8 8.25L2 5L8 1.75Z"
-        stroke="currentColor"
-        stroke-width="1.4"
-        stroke-linejoin="round"
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 64 64"
+      width={size}
+      height={size}
+      role="img"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="sfpi-brand-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#0176D3" />
+          <stop offset="100%" stop-color="#00A1E0" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="14" fill="url(#sfpi-brand-bg)" />
+      <rect x="13" y="11" width="28" height="36" rx="4" fill="#FFFFFF" />
+      <line
+        x1="19"
+        y1="20"
+        x2="35"
+        y2="20"
+        stroke="#0176D3"
+        stroke-width="3"
+        stroke-linecap="round"
+      />
+      <line
+        x1="19"
+        y1="27"
+        x2="31"
+        y2="27"
+        stroke="#0176D3"
+        stroke-width="3"
+        stroke-linecap="round"
+      />
+      <line
+        x1="19"
+        y1="34"
+        x2="27"
+        y2="34"
+        stroke="#0176D3"
+        stroke-width="3"
+        stroke-linecap="round"
+      />
+      <circle cx="41" cy="39" r="10" fill="#032D60" stroke="#FFFFFF" stroke-width="3.5" />
+      <line
+        x1="48.5"
+        y1="46.5"
+        x2="55"
+        y2="53"
+        stroke="#FFFFFF"
+        stroke-width="4.5"
+        stroke-linecap="round"
       />
       <path
-        d="M2 8L8 11.25L14 8"
+        d="M37 35.5 A 5.5 5.5 0 0 1 42.5 34"
+        fill="none"
+        stroke="#90D0FE"
+        stroke-width="2"
+        stroke-linecap="round"
+      />
+    </svg>
+  );
+}
+
+export function SunIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="3.2" stroke="currentColor" stroke-width="1.4" />
+      <path
+        d="M8 1.5V2.8M8 13.2V14.5M1.5 8H2.8M13.2 8H14.5M3.4 3.4L4.35 4.35M11.65 11.65L12.6 12.6M12.6 3.4L11.65 4.35M4.35 11.65L3.4 12.6"
         stroke="currentColor"
         stroke-width="1.4"
         stroke-linecap="round"
-        stroke-linejoin="round"
       />
+    </svg>
+  );
+}
+
+export function MoonIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
-        d="M2 11L8 14.25L14 11"
+        d="M13.2 9.95A5.5 5.5 0 0 1 6.05 2.8a5.5 5.5 0 1 0 7.15 7.15Z"
         stroke="currentColor"
         stroke-width="1.4"
         stroke-linecap="round"

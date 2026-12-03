@@ -8,7 +8,9 @@
 }
 
 :host,
-:root {
+:root,
+[data-theme='light'] {
+  color-scheme: light;
   --sfpi-surface: rgba(255, 255, 255, 0.94);
   --sfpi-surface-subtle: rgba(248, 250, 252, 0.9);
   --sfpi-surface-hover: rgba(241, 245, 249, 0.95);
@@ -42,6 +44,7 @@
 @media (prefers-color-scheme: dark) {
   :host,
   :root {
+    color-scheme: dark;
     --sfpi-surface: rgba(20, 24, 33, 0.94);
     --sfpi-surface-subtle: rgba(28, 33, 46, 0.9);
     --sfpi-surface-hover: rgba(38, 45, 61, 0.95);
@@ -71,6 +74,38 @@
     --sfpi-cat-other: #cbd5e1;
     --sfpi-cat-other-bg: rgba(203, 213, 225, 0.12);
   }
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --sfpi-surface: rgba(20, 24, 33, 0.94);
+  --sfpi-surface-subtle: rgba(28, 33, 46, 0.9);
+  --sfpi-surface-hover: rgba(38, 45, 61, 0.95);
+  --sfpi-surface-elevated: #1e2432;
+  --sfpi-border: rgba(255, 255, 255, 0.11);
+  --sfpi-border-strong: rgba(255, 255, 255, 0.22);
+  --sfpi-text: #f8fafc;
+  --sfpi-text-muted: #cbd5e1;
+  --sfpi-text-subtle: #94a3b8;
+  --sfpi-accent: #4aa3ff;
+  --sfpi-accent-soft: rgba(74, 163, 255, 0.16);
+  --sfpi-accent-contrast: #061320;
+  --sfpi-shadow: 0 24px 64px -10px rgba(0, 0, 0, 0.62), 0 8px 24px -6px rgba(0, 0, 0, 0.4);
+  --sfpi-error-bg: rgba(127, 29, 29, 0.42);
+  --sfpi-error-border: rgba(248, 113, 113, 0.3);
+  --sfpi-error-text: #fecaca;
+  --sfpi-count-bg: rgba(255, 255, 255, 0.1);
+  --sfpi-count-text: #e2e8f0;
+  --sfpi-cat-custom: #60a5fa;
+  --sfpi-cat-custom-bg: rgba(96, 165, 250, 0.15);
+  --sfpi-cat-managed: #c084fc;
+  --sfpi-cat-managed-bg: rgba(192, 132, 252, 0.15);
+  --sfpi-cat-standard: #5eead4;
+  --sfpi-cat-standard-bg: rgba(94, 234, 212, 0.14);
+  --sfpi-cat-aura: #fbbf24;
+  --sfpi-cat-aura-bg: rgba(251, 191, 36, 0.15);
+  --sfpi-cat-other: #cbd5e1;
+  --sfpi-cat-other-bg: rgba(203, 213, 225, 0.12);
 }
 
 *,
@@ -257,12 +292,8 @@ input:focus-visible,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: var(--sfpi-accent-soft);
-  color: var(--sfpi-accent);
   flex-shrink: 0;
+  line-height: 0;
 }
 
 .sfpi-brand-text {

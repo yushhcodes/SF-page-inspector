@@ -11,11 +11,13 @@ import { ComponentList } from '@/ui/components/ComponentList';
 import { ExportMenu } from '@/ui/components/ExportMenu';
 import { FilterBar } from '@/ui/components/FilterBar';
 import {
+  BrandIcon,
   CloseIcon,
   ExpandIcon,
-  LayersIcon,
   MinimizeIcon,
+  MoonIcon,
   RefreshIcon,
+  SunIcon,
   TrashIcon,
 } from '@/ui/components/Icons';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -45,10 +47,24 @@ interface InspectorAppProps {
   onClose?: () => void;
 }
 
+type ThemeMode = 'light' | 'dark';
+
 const DEFAULT_WIDTH = 400;
 const MIN_WIDTH = 340;
 const MAX_WIDTH = 620;
 const VIEWPORT_MARGIN = 14;
+const THEME_STORAGE_KEY = 'sfpi:settings:theme';
+
+function getSystemTheme(): ThemeMode {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+  ) {
+    return 'dark';
+  }
+  return 'light';
+}
 
 export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
   const [componentsState, setComponentsState] = useState<ComponentsState>({ status: 'loading' });
@@ -58,6 +74,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeCategory, setActiveCategory] = useState<FilterCategory | 'all'>('all');
   const [minimized, setMinimized] = useState<boolean>(false);
+  const [theme, setTheme] = useState<ThemeMode>(getSystemTheme);
 
   // Floating overlay geometry (only used in 'overlay' mode)
   const [panelWidth, setPanelWidth] = useState<number>(DEFAULT_WIDTH);
@@ -121,6 +138,31 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
       showNotice(outcome.message);
     }
   }, [dataSource, refresh, showNotice]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
+      try {
+        void chrome.storage.local.set({ [THEME_STORAGE_KEY]: next });
+      } catch {
+        // Ignore storage errors outside extension contexts
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    try {
+      void chrome.storage.local.get(THEME_STORAGE_KEY).then((stored) => {
+        const saved = stored[THEME_STORAGE_KEY];
+        if (saved === 'light' || saved === 'dark') {
+          setTheme(saved);
+        }
+      });
+    } catch {
+      // Ignore storage errors outside extension contexts
+    }
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -263,6 +305,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
     return (
       <div
         class="sfpi-pill-dock"
+        data-theme={theme}
         style={{
           top: `${String(position.top)}px`,
           right: `${String(position.right)}px`,
@@ -278,7 +321,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
           aria-label="Expand SF Page Inspector"
         >
           <span class="sfpi-brand-mark">
-            <LayersIcon />
+            <BrandIcon size={20} />
           </span>
           <span class="sfpi-dock-title">SF Page Inspector</span>
           {scanResult !== null && <span class="sfpi-pill sfpi-pill-accent">{grouped.length}</span>}
@@ -312,6 +355,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
   return (
     <aside
       class={mode === 'overlay' ? 'sfpi-shell sfpi-shell-overlay' : 'sfpi-shell sfpi-shell-panel'}
+      data-theme={theme}
       style={overlayStyle}
       role={mode === 'overlay' ? 'dialog' : 'region'}
       aria-label="SF Page Inspector"
@@ -337,7 +381,7 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
       >
         <div class="sfpi-brand">
           <span class="sfpi-brand-mark">
-            <LayersIcon />
+            <BrandIcon size={22} />
           </span>
           <div class="sfpi-brand-text">
             <h1 class="sfpi-title">SF Page Inspector</h1>
@@ -354,6 +398,17 @@ export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
             title="Rescan page"
           >
             <RefreshIcon spinning={componentsState.status === 'loading'} />
+          </button>
+
+          <button
+            type="button"
+            class="sfpi-icon-btn"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={theme === 'dark'}
+            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
           </button>
 
           <ExportMenu

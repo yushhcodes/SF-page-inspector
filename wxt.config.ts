@@ -20,8 +20,20 @@ export default defineConfig({
       'https://*.sandbox.my.salesforce.com/*',
       'https://*.sandbox.lightning.force.com/*',
     ],
+    icons: {
+      16: 'icon/16.png',
+      32: 'icon/32.png',
+      48: 'icon/48.png',
+      128: 'icon/128.png',
+    },
     action: {
       default_title: 'SF Page Inspector',
+      default_icon: {
+        16: 'icon/16.png',
+        32: 'icon/32.png',
+        48: 'icon/48.png',
+        128: 'icon/128.png',
+      },
     },
   },
 });

@@ -223,7 +223,27 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       await overlayDialog.getByText('accountHealthBanner').hover();
       await expect(sfPage.locator('[data-sfpi-overlay="true"]')).toBeVisible();
 
-      // 5. Minimize to corner pill and expand back
+      // 5. Light / Dark mode toggle beside Rescan page
+      const rescanBtn = overlayDialog.getByRole('button', { name: 'Rescan page' });
+      const themeBtn = overlayDialog.getByRole('button', { name: /Switch to (dark|light) mode/ });
+      await expect(rescanBtn).toBeVisible();
+      await expect(themeBtn).toBeVisible();
+
+      const initialTheme = await overlayDialog.getAttribute('data-theme');
+      const expectedNextTheme = initialTheme === 'dark' ? 'light' : 'dark';
+      await themeBtn.click();
+      await expect(overlayDialog).toHaveAttribute('data-theme', expectedNextTheme);
+
+      await expect
+        .poll(async () => {
+          const stored = await serviceWorker.evaluate(async () =>
+            chrome.storage.local.get('sfpi:settings:theme'),
+          );
+          return stored['sfpi:settings:theme'];
+        })
+        .toBe(expectedNextTheme);
+
+      // 6. Minimize to corner pill and expand back
       await overlayDialog.getByRole('button', { name: 'Minimize inspector' }).click();
       await expect(overlayDialog).toBeHidden();
       const expandPill = sfPage.getByRole('button', { name: 'Expand SF Page Inspector' });
@@ -233,7 +253,7 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       await expandPill.click();
       await expect(overlayDialog).toBeVisible();
 
-      // 6. Storage security check & clear cache button
+      // 7. Storage security check & clear cache button (preserves theme setting)
       const storageDump = await serviceWorker.evaluate(async () => chrome.storage.local.get(null));
       const storageJson = JSON.stringify(storageDump);
       expect(storageJson).toContain('Account-Enterprise Account Layout');
@@ -243,9 +263,9 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       await overlayDialog.getByRole('button', { name: 'Clear cached layout metadata' }).click();
       await expect
         .poll(async () => serviceWorker.evaluate(async () => chrome.storage.local.get(null)))
-        .toEqual({});
+        .toEqual({ 'sfpi:settings:theme': expectedNextTheme });
 
-      // 7. Close overlay cleanly
+      // 8. Close overlay cleanly
       await overlayDialog.getByRole('button', { name: 'Close inspector' }).click();
       await expect(overlayHost).toHaveCount(0);
     } finally {
