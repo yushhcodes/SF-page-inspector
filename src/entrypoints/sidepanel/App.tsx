@@ -10,21 +10,69 @@ import { isSalesforceUrl } from '@/lib/url';
 import type { PageContext } from '@/types';
 import { InspectorApp, type InspectorDataSource } from '@/ui/InspectorApp';
 
+const PANEL_PORT_NAME = 'sfpi-panel';
+
 export function App() {
   const activeTabIdRef = useRef<number | null>(null);
   const activeTabUrlRef = useRef<string | null>(null);
+  const panelPortRef = useRef<chrome.runtime.Port | null>(null);
+  const connectedTabIdRef = useRef<number | null>(null);
 
-  const dataSource = useMemo<InspectorDataSource>(
-    () => ({
+  const dataSource = useMemo<InspectorDataSource>(() => {
+    const disconnectPanelPort = (): void => {
+      const port = panelPortRef.current;
+      panelPortRef.current = null;
+      connectedTabIdRef.current = null;
+      if (port !== null) {
+        try {
+          port.disconnect();
+        } catch {
+          // Ignore errors when disconnecting an already closed port
+        }
+      }
+    };
+
+    const syncPanelPort = (tabId: number | null, tabUrl: string | null): void => {
+      if (tabId === null || tabUrl === null || !isSalesforceUrl(tabUrl)) {
+        disconnectPanelPort();
+        return;
+      }
+      if (connectedTabIdRef.current === tabId && panelPortRef.current !== null) {
+        return;
+      }
+
+      disconnectPanelPort();
+      try {
+        const port = chrome.tabs.connect(tabId, { name: PANEL_PORT_NAME });
+        panelPortRef.current = port;
+        connectedTabIdRef.current = tabId;
+        port.onDisconnect.addListener(() => {
+          const disconnectReason = chrome.runtime.lastError?.message;
+          if (disconnectReason !== undefined || panelPortRef.current === port) {
+            if (panelPortRef.current === port) {
+              panelPortRef.current = null;
+              connectedTabIdRef.current = null;
+            }
+          }
+        });
+      } catch {
+        panelPortRef.current = null;
+        connectedTabIdRef.current = null;
+      }
+    };
+
+    return {
       getInitialUrl: async () => {
         const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (activeTab === undefined || typeof activeTab.id !== 'number') {
           activeTabIdRef.current = null;
           activeTabUrlRef.current = null;
+          disconnectPanelPort();
           return null;
         }
         activeTabIdRef.current = activeTab.id;
         activeTabUrlRef.current = activeTab.url ?? null;
+        syncPanelPort(activeTab.id, activeTab.url ?? null);
         return activeTab.url ?? null;
       },
 
@@ -33,6 +81,7 @@ export function App() {
         if (tabId === null) {
           return { ok: false, message: 'No active browser tab found.' };
         }
+        syncPanelPort(tabId, activeTabUrlRef.current);
         try {
           const raw: unknown = await chrome.tabs.sendMessage(tabId, { type: 'GET_COMPONENTS' });
           const parsed = parseResultResponse(raw, isScanResult);
@@ -140,8 +189,14 @@ export function App() {
           if (tabId !== activeTabIdRef.current) {
             return;
           }
+          if (changeInfo.status === 'complete' && panelPortRef.current === null) {
+            syncPanelPort(tabId, changeInfo.url ?? activeTabUrlRef.current);
+          }
           if (changeInfo.url !== undefined && changeInfo.url !== activeTabUrlRef.current) {
             activeTabUrlRef.current = changeInfo.url;
+            if (!isSalesforceUrl(changeInfo.url)) {
+              disconnectPanelPort();
+            }
             if (navTimer !== null) {
               window.clearTimeout(navTimer);
             }
@@ -157,6 +212,7 @@ export function App() {
         };
 
         const handleTabActivated = (): void => {
+          disconnectPanelPort();
           handlers.onFullRefresh();
         };
 
@@ -165,6 +221,7 @@ export function App() {
         chrome.tabs.onActivated.addListener(handleTabActivated);
 
         return () => {
+          disconnectPanelPort();
           chrome.runtime.onMessage.removeListener(handleRuntimeMessage);
           chrome.tabs.onUpdated.removeListener(handleTabUpdated);
           chrome.tabs.onActivated.removeListener(handleTabActivated);
@@ -173,9 +230,8 @@ export function App() {
           }
         };
       },
-    }),
-    [],
-  );
+    };
+  }, []);
 
   return <InspectorApp mode="panel" dataSource={dataSource} />;
 }

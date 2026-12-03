@@ -391,6 +391,40 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       // 8. Close overlay cleanly
       await overlayDialog.getByRole('button', { name: 'Close inspector' }).click();
       await expect(overlayHost).toHaveCount(0);
+
+      // 8b. When overlay and side panel are closed, DOM mutations do not push COMPONENTS_UPDATED
+      await serviceWorker.evaluate(() => {
+        const globalObj = globalThis as { __sfpiUpdateCount?: number };
+        globalObj.__sfpiUpdateCount = 0;
+        chrome.runtime.onMessage.addListener((msg: { type?: string }) => {
+          if (msg.type === 'COMPONENTS_UPDATED') {
+            globalObj.__sfpiUpdateCount = (globalObj.__sfpiUpdateCount ?? 0) + 1;
+          }
+        });
+      });
+
+      await sfPage.evaluate(() => {
+        const el = document.createElement('c-idle-mutation-test');
+        document.body.appendChild(el);
+      });
+      await sfPage.waitForTimeout(700);
+      const idleUpdates = await serviceWorker.evaluate(
+        () => (globalThis as { __sfpiUpdateCount?: number }).__sfpiUpdateCount ?? 0,
+      );
+      expect(idleUpdates).toBe(0);
+
+      // 8c. Side panel connects sfpi-panel port and receives live updates while open
+      const panelPage = await context.newPage();
+      await panelPage.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+      await sfPage.bringToFront();
+      await expect(panelPage.getByText('idleMutationTest')).toBeVisible({ timeout: 5000 });
+
+      await sfPage.evaluate(() => {
+        const el = document.createElement('c-live-panel-widget');
+        document.body.appendChild(el);
+      });
+      await expect(panelPage.getByText('livePanelWidget')).toBeVisible({ timeout: 5000 });
+      await panelPage.close();
     } finally {
       await context.close();
       rmSync(userDataDir, { recursive: true, force: true });
