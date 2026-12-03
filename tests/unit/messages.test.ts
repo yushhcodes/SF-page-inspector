@@ -43,6 +43,24 @@ describe('parseExtensionMessage', () => {
         payload: { tabUrl: 'https://example.lightning.force.com/lightning/page/home' },
       },
     });
+
+    expect(parseExtensionMessage({ type: 'TOGGLE_OVERLAY' })).toEqual({
+      ok: true,
+      data: { type: 'TOGGLE_OVERLAY' },
+    });
+
+    expect(
+      parseExtensionMessage({
+        type: 'PAGE_URL_CHANGED',
+        payload: { url: 'https://example.lightning.force.com/lightning/r/Account/001/view' },
+      }),
+    ).toEqual({
+      ok: true,
+      data: {
+        type: 'PAGE_URL_CHANGED',
+        payload: { url: 'https://example.lightning.force.com/lightning/r/Account/001/view' },
+      },
+    });
   });
 
   it('rejects null, primitives, unknown types, and malformed payloads', () => {
@@ -53,6 +71,9 @@ describe('parseExtensionMessage', () => {
       false,
     );
     expect(parseExtensionMessage({ type: 'GET_PAGE_CONTEXT' }).ok).toBe(false);
+    expect(parseExtensionMessage({ type: 'PAGE_URL_CHANGED', payload: { url: 42 } }).ok).toBe(
+      false,
+    );
   });
 });
 

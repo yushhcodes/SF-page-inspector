@@ -8,6 +8,7 @@ import {
 import {
   parseExtensionMessage,
   type AckResponse,
+  type ExtensionMessage,
   type GetPageContextResponse,
 } from '@/lib/messages';
 import { clearApiVersionCache } from '@/lib/salesforce/client';
@@ -17,12 +18,17 @@ import { fetchRecordContext } from '@/lib/salesforce/uiApi';
 import { isSalesforceUrl, parseLightningUrl } from '@/lib/url';
 import type { FlexiPageInfo, PageContext } from '@/types';
 
-async function syncSidePanelForTab(tabId: number, url: string | undefined): Promise<void> {
+async function syncTabAction(tabId: number, url: string | undefined): Promise<void> {
   const enabled = typeof url === 'string' && isSalesforceUrl(url);
+  if (enabled) {
+    await chrome.action.enable(tabId);
+  } else {
+    await chrome.action.disable(tabId);
+  }
   await chrome.sidePanel.setOptions({
     tabId,
     path: 'sidepanel.html',
-    enabled,
+    enabled: false,
   });
 }
 
@@ -31,10 +37,24 @@ async function syncAllOpenTabs(): Promise<void> {
   await Promise.all(
     tabs.map(async (tab) => {
       if (typeof tab.id === 'number') {
-        await syncSidePanelForTab(tab.id, tab.url);
+        await syncTabAction(tab.id, tab.url);
       }
     }),
   );
+}
+
+async function toggleOverlayOnTab(tabId: number): Promise<void> {
+  const message: ExtensionMessage = { type: 'TOGGLE_OVERLAY' };
+  try {
+    await chrome.tabs.sendMessage(tabId, message);
+  } catch {
+    // Tab may have been open before extension install/reload; inject content script and retry.
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ['/content-scripts/content.js'],
+    });
+    await chrome.tabs.sendMessage(tabId, message);
+  }
 }
 
 async function resolveFlexiPageInfo(params: {
@@ -250,24 +270,38 @@ async function handleClearCache(): Promise<AckResponse> {
 }
 
 export default defineBackground(() => {
-  void chrome.sidePanel.setOptions({ enabled: false });
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  void chrome.action.disable();
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
   void syncAllOpenTabs();
 
   chrome.runtime.onInstalled.addListener(() => {
-    void chrome.sidePanel.setOptions({ enabled: false });
-    void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+    void chrome.action.disable();
+    void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
     void syncAllOpenTabs();
   });
 
+  chrome.action.onClicked.addListener((tab) => {
+    if (typeof tab.id === 'number' && typeof tab.url === 'string' && isSalesforceUrl(tab.url)) {
+      void toggleOverlayOnTab(tab.id).catch(() => undefined);
+    }
+  });
+
   chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    const url = changeInfo.url ?? tab.url;
     if (changeInfo.url !== undefined || changeInfo.status === 'complete') {
-      void syncSidePanelForTab(tabId, changeInfo.url ?? tab.url);
+      void syncTabAction(tabId, url);
+    }
+    if (changeInfo.url !== undefined && isSalesforceUrl(changeInfo.url)) {
+      const urlMessage: ExtensionMessage = {
+        type: 'PAGE_URL_CHANGED',
+        payload: { url: changeInfo.url },
+      };
+      void chrome.tabs.sendMessage(tabId, urlMessage).catch(() => undefined);
     }
   });
 
   chrome.tabs.onActivated.addListener(({ tabId }) => {
-    void chrome.tabs.get(tabId).then((tab) => syncSidePanelForTab(tabId, tab.url));
+    void chrome.tabs.get(tabId).then((tab) => syncTabAction(tabId, tab.url));
   });
 
   chrome.runtime.onMessage.addListener(

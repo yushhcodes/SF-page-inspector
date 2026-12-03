@@ -1,17 +1,18 @@
 # Architecture: SF Page Inspector
 
 ## 1. Fixed Tech Stack
-| Layer | Choice |
-| --- | --- |
-| Extension framework | **WXT** (Vite-based), Chrome Manifest V3 |
-| Language | **TypeScript** (`strict: true`, no `any`) |
-| UI | **Preact** (or React only if required by WXT template), Chrome Side Panel |
-| Styling | Plain CSS with CSS variables; light & dark themes via `prefers-color-scheme` |
-| Storage | `chrome.storage.local` (settings and metadata cache only) |
-| Unit tests | **Vitest** |
-| E2E tests | **Playwright** (loads unpacked extension) |
-| Lint / Format | ESLint + Prettier |
-| Package manager | `npm` |
+
+| Layer               | Choice                                                                          |
+| ------------------- | ------------------------------------------------------------------------------- |
+| Extension framework | **WXT** (Vite-based), Chrome Manifest V3                                  |
+| Language            | **TypeScript** (`strict: true`, no `any`)                             |
+| UI                  | **Preact** (or React only if required by WXT template), Chrome Side Panel |
+| Styling             | Plain CSS with CSS variables; light & dark themes via `prefers-color-scheme`  |
+| Storage             | `chrome.storage.local` (settings and metadata cache only)                     |
+| Unit tests          | **Vitest**                                                                |
+| E2E tests           | **Playwright** (loads unpacked extension)                                 |
+| Lint / Format       | ESLint + Prettier                                                               |
+| Package manager     | `npm`                                                                         |
 
 No additional runtime dependencies may be added without recording the justification and alternatives in `docs/DECISIONS.md`.
 
@@ -21,17 +22,18 @@ No additional runtime dependencies may be added without recording the justificat
 
 SF Page Inspector separates browser integration from pure domain logic across three Chrome extension runtime contexts and one shared library:
 
-1. **Content Script (`src/entrypoints/content.ts`)**
+1. **Content Script (`src/entrypoints/content.tsx`)**
    - Runs in the Salesforce Lightning tab (isolated world).
-   - Walks DOM and open `shadowRoot` trees + slotted content (`scanner.ts`), observes DOM mutations with debouncing (~250 ms), and renders non-destructive highlight overlays (`highlight.ts`).
+   - Walks DOM and open `shadowRoot` trees + slotted content (`scanner.ts`), observes DOM mutations with debouncing (~250 ms), renders non-destructive highlight overlays (`highlight.ts` at `z-index: 2147483647`), and mounts the floating inspector UI (`src/ui/InspectorApp.tsx`) inside an isolated Shadow DOM host (`data-sfpi-ui="true"`, `z-index: 2147483646`) one layer above Salesforce without reducing viewport size.
    - Cannot inspect component JS state in the page world (and does not need to for v1).
 2. **Background Service Worker (`src/entrypoints/background.ts`)**
+   - Enables the toolbar action only on Salesforce domains and toggles the floating overlay via `TOGGLE_OVERLAY` (`chrome.action.onClicked`), pushing `PAGE_URL_CHANGED` on SPA navigation.
    - Reads the `sid` cookie in memory via `chrome.cookies` (`session.ts`).
    - Resolves `*.lightning.force.com` -> `*.my.salesforce.com`, discovers the latest API version, and issues read-only `GET` requests to UI API (`uiApi.ts`) and Tooling API (`tooling.ts`).
    - Caches metadata in `chrome.storage.local` (`cache.ts`) and detects Lightning SPA URL/tab navigation.
-3. **Side Panel UI (`src/entrypoints/sidepanel/`)**
-   - Preact UI rendering `PageHeader`, `FilterBar`, `ComponentList`, `ComponentRow`, and `ExportButton`.
-   - Talks exclusively to the background worker and active tab's content script via typed messages.
+3. **Shared UI (`src/ui/`) & Side Panel Fallback (`src/entrypoints/sidepanel/`)**
+   - Preact UI rendering `InspectorApp`, `PageHeader`, `FilterBar`, `ComponentList`, `ComponentRow`, and `ExportMenu`, styled via `src/ui/inspector.css` (`prefers-color-scheme` light/dark).
+   - Talks to the background worker via typed messages (`GET_PAGE_CONTEXT`, `CLEAR_CACHE`) and scans/highlights directly in-process in overlay mode (or via tab messages in standalone sidepanel mode).
 4. **Shared Library (`src/lib/`)**
    - Pure TypeScript modules with no direct browser-context assumptions wherever possible so they can be unit-tested cleanly in Vitest.
 
@@ -130,18 +132,21 @@ PageLens/ (sf-page-inspector)
 
 All cross-context communication is defined via discriminated unions in `src/lib/messages.ts`. Handlers validate unknown incoming payloads with type guards and always return a typed success or typed error response (`never any`).
 
-| Message | From -> To | Payload | Response |
-| --- | --- | --- | --- |
-| `GET_COMPONENTS` | panel -> content | none | list of scanned components |
-| `COMPONENTS_UPDATED` | content -> panel | list of scanned components | none (push event) |
-| `HIGHLIGHT` | panel -> content | component id | acknowledgement / error |
-| `CLEAR_HIGHLIGHT` | panel -> content | none | acknowledgement / error |
-| `GET_PAGE_CONTEXT` | panel -> background | tab URL | object, record type, layout, flexipage info |
-| `CLEAR_CACHE` | panel -> background | none | `{ ok: true }` / error |
+| Message                | From -> To          | Payload                    | Response                                    |
+| ---------------------- | ------------------- | -------------------------- | ------------------------------------------- |
+| `GET_COMPONENTS`     | panel -> content    | none                       | list of scanned components                  |
+| `COMPONENTS_UPDATED` | content -> panel    | list of scanned components | none (push event)                           |
+| `HIGHLIGHT`          | panel -> content    | component id               | acknowledgement / error                     |
+| `CLEAR_HIGHLIGHT`    | panel -> content    | none                       | acknowledgement / error                     |
+| `GET_PAGE_CONTEXT`   | panel/overlay -> background | tab URL                    | object, record type, layout, flexipage info |
+| `CLEAR_CACHE`        | panel/overlay -> background | none                       | `{ ok: true }` / error                    |
+| `TOGGLE_OVERLAY`     | background -> content       | none                       | `{ ok: true }` / error                    |
+| `PAGE_URL_CHANGED`   | background -> content       | `{ url: string }`          | `{ ok: true }` / error                    |
 
 ---
 
 ## 5. Security Boundaries
+
 - **Allowed permissions:** `cookies`, `sidePanel`, `storage`, `activeTab`, `scripting`, and Salesforce host patterns only.
 - **In-memory session:** `sid` is never persisted to `chrome.storage.local`, logged, or included in exports.
 - **Read-only:** HTTP client enforces `GET`-only semantics.

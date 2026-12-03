@@ -1,0 +1,479 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  countGroupsByFilterCategory,
+  filterGroupedComponents,
+  groupComponents,
+  type FilterCategory,
+} from '@/lib/dom/categorize';
+import { isSalesforceUrl } from '@/lib/url';
+import type { PageContext, ScanResult } from '@/types';
+import { ComponentList } from '@/ui/components/ComponentList';
+import { ExportMenu } from '@/ui/components/ExportMenu';
+import { FilterBar } from '@/ui/components/FilterBar';
+import {
+  CloseIcon,
+  ExpandIcon,
+  LayersIcon,
+  MinimizeIcon,
+  RefreshIcon,
+  TrashIcon,
+} from '@/ui/components/Icons';
+import { PageHeader } from '@/ui/components/PageHeader';
+
+export type ComponentsState =
+  | { status: 'loading' }
+  | { status: 'ready'; result: ScanResult }
+  | { status: 'error'; message: string };
+
+export interface InspectorDataSource {
+  getInitialUrl: () => Promise<string | null>;
+  scanCurrentPage: () => Promise<{ ok: true; data: ScanResult } | { ok: false; message: string }>;
+  fetchPageContext: (tabUrl: string) => Promise<PageContext | null>;
+  clearCache: () => Promise<{ ok: true } | { ok: false; message: string }>;
+  highlight: (componentId: string, scrollIntoView: boolean) => void;
+  clearHighlight: () => void;
+  subscribeUpdates: (handlers: {
+    onComponentsUpdated: (result: ScanResult) => void;
+    onUrlChanged: (url: string) => void;
+    onFullRefresh: () => void;
+  }) => () => void;
+}
+
+interface InspectorAppProps {
+  mode: 'overlay' | 'panel';
+  dataSource: InspectorDataSource;
+  onClose?: () => void;
+}
+
+const DEFAULT_WIDTH = 400;
+const MIN_WIDTH = 340;
+const MAX_WIDTH = 620;
+const VIEWPORT_MARGIN = 14;
+
+export function InspectorApp({ mode, dataSource, onClose }: InspectorAppProps) {
+  const [componentsState, setComponentsState] = useState<ComponentsState>({ status: 'loading' });
+  const [pageContext, setPageContext] = useState<PageContext | null>(null);
+  const [contextLoading, setContextLoading] = useState<boolean>(true);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [activeCategory, setActiveCategory] = useState<FilterCategory | 'all'>('all');
+  const [minimized, setMinimized] = useState<boolean>(false);
+
+  // Floating overlay geometry (only used in 'overlay' mode)
+  const [panelWidth, setPanelWidth] = useState<number>(DEFAULT_WIDTH);
+  const [position, setPosition] = useState<{ top: number; right: number }>({
+    top: VIEWPORT_MARGIN,
+    right: VIEWPORT_MARGIN,
+  });
+
+  const activeUrlRef = useRef<string | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  const showNotice = useCallback((message: string) => {
+    setNotice(message);
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      noticeTimerRef.current = null;
+      setNotice(null);
+    }, 2400);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setComponentsState({ status: 'loading' });
+    setContextLoading(true);
+
+    const initialUrl = await dataSource.getInitialUrl();
+    activeUrlRef.current = initialUrl;
+
+    if (initialUrl === null || !isSalesforceUrl(initialUrl)) {
+      setComponentsState({
+        status: 'error',
+        message: 'Open a Salesforce Lightning page to inspect its anatomy.',
+      });
+      setPageContext(null);
+      setContextLoading(false);
+      return;
+    }
+
+    const [scanOutcome, contextOutcome] = await Promise.all([
+      dataSource.scanCurrentPage(),
+      dataSource.fetchPageContext(initialUrl),
+    ]);
+
+    if (scanOutcome.ok) {
+      setComponentsState({ status: 'ready', result: scanOutcome.data });
+    } else {
+      setComponentsState({ status: 'error', message: scanOutcome.message });
+    }
+
+    setPageContext(contextOutcome);
+    setContextLoading(false);
+  }, [dataSource]);
+
+  const handleClearCache = useCallback(async () => {
+    const outcome = await dataSource.clearCache();
+    if (outcome.ok) {
+      showNotice('Cache cleared');
+      await refresh();
+    } else {
+      showNotice(outcome.message);
+    }
+  }, [dataSource, refresh, showNotice]);
+
+  useEffect(() => {
+    void refresh();
+
+    const unsubscribe = dataSource.subscribeUpdates({
+      onComponentsUpdated: (updatedScan) => {
+        setComponentsState({ status: 'ready', result: updatedScan });
+        if (updatedScan.url !== activeUrlRef.current && isSalesforceUrl(updatedScan.url)) {
+          activeUrlRef.current = updatedScan.url;
+          setContextLoading(true);
+          void dataSource.fetchPageContext(updatedScan.url).then((nextContext) => {
+            setPageContext(nextContext);
+            setContextLoading(false);
+          });
+        }
+      },
+      onUrlChanged: (nextUrl) => {
+        if (nextUrl !== activeUrlRef.current) {
+          activeUrlRef.current = nextUrl;
+          void refresh();
+        }
+      },
+      onFullRefresh: () => {
+        void refresh();
+      },
+    });
+
+    return () => {
+      unsubscribe();
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+      dataSource.clearHighlight();
+    };
+  }, [dataSource, refresh]);
+
+  // Clear highlight when minimized or unmounted
+  useEffect(() => {
+    if (minimized) {
+      dataSource.clearHighlight();
+    }
+  }, [dataSource, minimized]);
+
+  // Drag handler on the floating header bar
+  const handleHeaderPointerDown = useCallback(
+    (event: PointerEvent) => {
+      if (mode !== 'overlay' || event.button !== 0) {
+        return;
+      }
+      const target = event.target;
+      if (target instanceof Element && target.closest('button') !== null) {
+        return;
+      }
+
+      event.preventDefault();
+      const startX = event.clientX;
+      const startY = event.clientY;
+      const startTop = position.top;
+      const startRight = position.right;
+
+      const handleMove = (moveEvent: PointerEvent): void => {
+        const dx = moveEvent.clientX - startX;
+        const dy = moveEvent.clientY - startY;
+        const maxTop = Math.max(VIEWPORT_MARGIN, window.innerHeight - 120);
+        const maxRight = Math.max(
+          VIEWPORT_MARGIN,
+          window.innerWidth - Math.min(panelWidth, window.innerWidth - 28),
+        );
+
+        const nextTop = Math.min(maxTop, Math.max(VIEWPORT_MARGIN, startTop + dy));
+        const nextRight = Math.min(maxRight, Math.max(VIEWPORT_MARGIN, startRight - dx));
+        setPosition({ top: nextTop, right: nextRight });
+      };
+
+      const handleUp = (): void => {
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleUp);
+      };
+
+      window.addEventListener('pointermove', handleMove);
+      window.addEventListener('pointerup', handleUp);
+    },
+    [mode, panelWidth, position.right, position.top],
+  );
+
+  // Left-edge resize handler
+  const handleResizePointerDown = useCallback(
+    (event: PointerEvent) => {
+      if (mode !== 'overlay' || event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const startX = event.clientX;
+      const startWidth = panelWidth;
+
+      const handleMove = (moveEvent: PointerEvent): void => {
+        const dx = startX - moveEvent.clientX;
+        const viewportMax = Math.max(
+          MIN_WIDTH,
+          window.innerWidth - position.right - VIEWPORT_MARGIN,
+        );
+        const clamped = Math.min(
+          Math.min(MAX_WIDTH, viewportMax),
+          Math.max(MIN_WIDTH, startWidth + dx),
+        );
+        setPanelWidth(clamped);
+      };
+
+      const handleUp = (): void => {
+        window.removeEventListener('pointermove', handleMove);
+        window.removeEventListener('pointerup', handleUp);
+      };
+
+      window.addEventListener('pointermove', handleMove);
+      window.addEventListener('pointerup', handleUp);
+    },
+    [mode, panelWidth, position.right],
+  );
+
+  const scanResult = componentsState.status === 'ready' ? componentsState.result : null;
+
+  const grouped = useMemo(
+    () => (scanResult !== null ? groupComponents(scanResult.components) : []),
+    [scanResult],
+  );
+
+  const countsByCategory = useMemo(() => countGroupsByFilterCategory(grouped), [grouped]);
+
+  const filteredComponents = useMemo(
+    () =>
+      filterGroupedComponents(grouped, {
+        searchQuery,
+        activeCategory,
+      }),
+    [activeCategory, grouped, searchQuery],
+  );
+
+  if (mode === 'overlay' && minimized) {
+    return (
+      <div
+        class="sfpi-pill-dock"
+        style={{
+          top: `${String(position.top)}px`,
+          right: `${String(position.right)}px`,
+        }}
+      >
+        <button
+          type="button"
+          class="sfpi-dock-btn"
+          onClick={() => {
+            setMinimized(false);
+          }}
+          title="Expand SF Page Inspector"
+          aria-label="Expand SF Page Inspector"
+        >
+          <span class="sfpi-brand-mark">
+            <LayersIcon />
+          </span>
+          <span class="sfpi-dock-title">SF Page Inspector</span>
+          {scanResult !== null && <span class="sfpi-pill sfpi-pill-accent">{grouped.length}</span>}
+          <ExpandIcon />
+        </button>
+        {onClose !== undefined && (
+          <button
+            type="button"
+            class="sfpi-dock-close"
+            onClick={onClose}
+            aria-label="Close SF Page Inspector"
+            title="Close"
+          >
+            <CloseIcon />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  const overlayStyle =
+    mode === 'overlay'
+      ? {
+          top: `${String(position.top)}px`,
+          right: `${String(position.right)}px`,
+          width: `${String(panelWidth)}px`,
+          height: `calc(100vh - ${String(position.top + VIEWPORT_MARGIN)}px)`,
+        }
+      : undefined;
+
+  return (
+    <aside
+      class={mode === 'overlay' ? 'sfpi-shell sfpi-shell-overlay' : 'sfpi-shell sfpi-shell-panel'}
+      style={overlayStyle}
+      role={mode === 'overlay' ? 'dialog' : 'region'}
+      aria-label="SF Page Inspector"
+      onKeyDown={(event) => {
+        if (mode === 'overlay' && event.key === 'Escape' && onClose !== undefined) {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      {mode === 'overlay' && (
+        <div
+          class="sfpi-resize-handle"
+          onPointerDown={handleResizePointerDown}
+          title="Drag to resize panel"
+          aria-hidden="true"
+        />
+      )}
+
+      <header
+        class={`sfpi-header${mode === 'overlay' ? ' sfpi-draggable' : ''}`}
+        onPointerDown={handleHeaderPointerDown}
+      >
+        <div class="sfpi-brand">
+          <span class="sfpi-brand-mark">
+            <LayersIcon />
+          </span>
+          <div class="sfpi-brand-text">
+            <h1 class="sfpi-title">SF Page Inspector</h1>
+          </div>
+        </div>
+
+        <div class="sfpi-toolbar">
+          <button
+            type="button"
+            class="sfpi-icon-btn"
+            onClick={() => void refresh()}
+            disabled={componentsState.status === 'loading'}
+            aria-label="Rescan page"
+            title="Rescan page"
+          >
+            <RefreshIcon spinning={componentsState.status === 'loading'} />
+          </button>
+
+          <ExportMenu
+            pageContext={pageContext}
+            scanResult={scanResult}
+            disabled={scanResult === null}
+          />
+
+          <button
+            type="button"
+            class="sfpi-icon-btn"
+            onClick={() => void handleClearCache()}
+            disabled={contextLoading}
+            aria-label="Clear cached layout metadata"
+            title="Clear cached layout metadata"
+          >
+            <TrashIcon />
+          </button>
+
+          {mode === 'overlay' && (
+            <button
+              type="button"
+              class="sfpi-icon-btn"
+              onClick={() => {
+                setMinimized(true);
+              }}
+              aria-label="Minimize inspector"
+              title="Minimize to corner pill"
+            >
+              <MinimizeIcon />
+            </button>
+          )}
+
+          {mode === 'overlay' && onClose !== undefined && (
+            <button
+              type="button"
+              class="sfpi-icon-btn sfpi-icon-btn-close"
+              onClick={onClose}
+              aria-label="Close inspector"
+              title="Close (Esc)"
+            >
+              <CloseIcon />
+            </button>
+          )}
+        </div>
+      </header>
+
+      {notice !== null && (
+        <div class="sfpi-toast" role="status" aria-live="polite">
+          {notice}
+        </div>
+      )}
+
+      <PageHeader context={pageContext} loading={contextLoading} />
+
+      {componentsState.status === 'loading' && (
+        <div class="sfpi-loading-state" role="status" aria-live="polite" aria-busy="true">
+          <span class="sfpi-pulse-dot" aria-hidden="true" />
+          <span>Scanning Lightning page DOM…</span>
+        </div>
+      )}
+
+      {componentsState.status === 'error' && (
+        <div class="sfpi-alert sfpi-alert-error sfpi-alert-padded" role="alert">
+          {componentsState.message}
+        </div>
+      )}
+
+      {componentsState.status === 'ready' && (
+        <div class="sfpi-body">
+          <FilterBar
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            activeCategory={activeCategory}
+            onCategoryChange={setActiveCategory}
+            totalUnique={grouped.length}
+            countsByCategory={countsByCategory}
+          />
+
+          <div class="sfpi-summary">
+            <span>
+              {filteredComponents.length} of {grouped.length} unique ·{' '}
+              {scanResult?.components.length ?? 0} instances
+              {componentsState.result.truncated ? ' · limit reached' : ''}
+            </span>
+            {(searchQuery.length > 0 || activeCategory !== 'all') && (
+              <button
+                type="button"
+                class="sfpi-link-btn"
+                onClick={() => {
+                  setSearchQuery('');
+                  setActiveCategory('all');
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div class="sfpi-scroll-area">
+            <ComponentList
+              components={filteredComponents}
+              totalBeforeFilter={grouped.length}
+              onResetFilters={() => {
+                setSearchQuery('');
+                setActiveCategory('all');
+              }}
+              onHoverComponent={(id) => {
+                dataSource.highlight(id, false);
+              }}
+              onLeaveComponent={() => {
+                dataSource.clearHighlight();
+              }}
+              onSelectComponent={(id) => {
+                dataSource.highlight(id, true);
+              }}
+            />
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}

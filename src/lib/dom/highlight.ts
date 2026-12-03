@@ -1,4 +1,5 @@
 export const HIGHLIGHT_OVERLAY_ATTR = 'data-sfpi-overlay';
+export const UI_OVERLAY_ATTR = 'data-sfpi-ui';
 
 export interface HighlightOptions {
   scrollIntoView?: boolean;

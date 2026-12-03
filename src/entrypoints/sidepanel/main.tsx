@@ -1,6 +1,6 @@
 import { render } from 'preact';
+import '@/ui/inspector.css';
 import { App } from './App';
-import './style.css';
 
 const root = document.getElementById('app');
 if (root !== null) {

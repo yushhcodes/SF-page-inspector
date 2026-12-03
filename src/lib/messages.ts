@@ -19,7 +19,9 @@ export type ExtensionMessage =
   | { type: 'HIGHLIGHT'; payload: { componentId: string; scrollIntoView?: boolean } }
   | { type: 'CLEAR_HIGHLIGHT' }
   | { type: 'GET_PAGE_CONTEXT'; payload: { tabUrl: string } }
-  | { type: 'CLEAR_CACHE' };
+  | { type: 'CLEAR_CACHE' }
+  | { type: 'TOGGLE_OVERLAY' }
+  | { type: 'PAGE_URL_CHANGED'; payload: { url: string } };
 
 export type GetComponentsResponse = Result<ScanResult>;
 export type AckResponse = Result<{ ok: true }>;
@@ -233,6 +235,25 @@ export function parseExtensionMessage(input: unknown): Result<ExtensionMessage> 
 
     case 'CLEAR_CACHE':
       return { ok: true, data: { type: 'CLEAR_CACHE' } };
+
+    case 'TOGGLE_OVERLAY':
+      return { ok: true, data: { type: 'TOGGLE_OVERLAY' } };
+
+    case 'PAGE_URL_CHANGED': {
+      if (!isRecord(input.payload) || typeof input.payload.url !== 'string') {
+        return {
+          ok: false,
+          error: {
+            code: 'INVALID_MESSAGE',
+            message: 'PAGE_URL_CHANGED payload must include a string url.',
+          },
+        };
+      }
+      return {
+        ok: true,
+        data: { type: 'PAGE_URL_CHANGED', payload: { url: input.payload.url } },
+      };
+    }
 
     case 'COMPONENTS_UPDATED': {
       if (!isScanResult(input.payload)) {

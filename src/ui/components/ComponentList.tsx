@@ -1,4 +1,4 @@
-import { ComponentRow } from '@/entrypoints/sidepanel/components/ComponentRow';
+import { ComponentRow } from '@/ui/components/ComponentRow';
 import type { GroupedComponent } from '@/lib/dom/categorize';
 
 interface ComponentListProps {
@@ -20,15 +20,19 @@ export function ComponentList({
 }: ComponentListProps) {
   if (totalBeforeFilter === 0) {
     return (
-      <div class="status-banner">No Lightning or Aura components were detected on this page.</div>
+      <div class="sfpi-empty-state">
+        <p class="sfpi-empty-title">No components detected</p>
+        <p class="sfpi-empty-sub">No Lightning or Aura components were found on this page.</p>
+      </div>
     );
   }
 
   if (components.length === 0) {
     return (
-      <div class="status-banner">
-        <div>No components match the current search or category filter.</div>
-        <button type="button" class="btn btn-secondary reset-btn" onClick={onResetFilters}>
+      <div class="sfpi-empty-state">
+        <p class="sfpi-empty-title">No matching components</p>
+        <p class="sfpi-empty-sub">Try adjusting your search query or category filter.</p>
+        <button type="button" class="sfpi-btn-ghost" onClick={onResetFilters}>
           Reset filters
         </button>
       </div>
@@ -36,7 +40,7 @@ export function ComponentList({
   }
 
   return (
-    <ul class="raw-list" aria-label="Detected components">
+    <ul class="sfpi-list" aria-label="Detected components">
       {components.map((component) => (
         <ComponentRow
           key={component.key}

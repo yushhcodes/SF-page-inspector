@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { getCategoryLabel, type GroupedComponent } from '@/lib/dom/categorize';
+import { CheckIcon, CopyIcon } from '@/ui/components/Icons';
 
 interface ComponentRowProps {
   component: GroupedComponent;
@@ -23,14 +24,14 @@ export function ComponentRow({ component, onHover, onLeave, onSelect }: Componen
 
   return (
     <li
-      class="component-row"
+      class={`sfpi-row sfpi-cat-${component.filterCategory}`}
       onMouseEnter={() => {
         onHover(component.primaryId);
       }}
       onMouseLeave={onLeave}
     >
       <div
-        class="component-row-clickable"
+        class="sfpi-row-main"
         role="button"
         tabIndex={0}
         onClick={() => {
@@ -46,33 +47,39 @@ export function ComponentRow({ component, onHover, onLeave, onSelect }: Componen
             onSelect(component.primaryId);
           }
         }}
-        title="Hover to outline on page, click to scroll into view"
+        title="Hover to outline on page · Click to scroll into view"
       >
-        <div class="raw-row-main">
-          <span class="raw-name">{component.displayName}</span>
-          <div class="row-badges">
+        <div class="sfpi-row-top">
+          <span class="sfpi-row-name">{component.displayName}</span>
+          <div class="sfpi-row-badges">
             {component.count > 1 && (
-              <span class="badge count-badge" title={`${String(component.count)} instances`}>
+              <span
+                class="sfpi-pill sfpi-pill-count"
+                title={`${String(component.count)} instances on page`}
+              >
                 ×{component.count}
               </span>
             )}
-            <span class="badge">{getCategoryLabel(component.category)}</span>
+            <span class={`sfpi-pill sfpi-cat-pill sfpi-cat-${component.filterCategory}`}>
+              {getCategoryLabel(component.category)}
+            </span>
           </div>
         </div>
-        <div class="raw-meta">
-          &lt;{component.rawTag}&gt;
-          {component.inShadowDom ? ' · shadowRoot' : ''}
+
+        <div class="sfpi-row-sub mono">
+          <span class="sfpi-row-tag">&lt;{component.rawTag}&gt;</span>
+          {component.inShadowDom && <span class="sfpi-shadow-tag">shadow</span>}
         </div>
       </div>
 
       <button
         type="button"
-        class="btn-copy"
+        class={`sfpi-copy-btn${copied ? ' copied' : ''}`}
         onClick={handleCopy}
         aria-label={`Copy component name ${component.displayName}`}
-        title={`Copy ${component.displayName}`}
+        title={copied ? 'Copied!' : `Copy ${component.displayName}`}
       >
-        {copied ? 'Copied' : 'Copy'}
+        {copied ? <CheckIcon /> : <CopyIcon />}
       </button>
     </li>
   );

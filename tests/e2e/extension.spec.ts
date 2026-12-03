@@ -40,7 +40,7 @@ const LIGHTNING_HTML = readFileSync(
 );
 
 test.describe('SF Page Inspector unpacked MV3 extension', () => {
-  test('gates sidePanel to Salesforce domains, scans shadow DOM, highlights, resolves context via background, and never leaks sid', async () => {
+  test('renders floating Shadow DOM overlay above Salesforce without shrinking viewport, highlights components, and never leaks sid', async () => {
     const { context, userDataDir } = await launchExtensionContext();
     const secretSid = 'SYNTHETIC_E2E_HTTPONLY_SID_DO_NOT_LEAK';
 
@@ -50,7 +50,7 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       const extensionId = new URL(serviceWorker.url()).host;
       expect(extensionId.length).toBeGreaterThan(10);
 
-      // 1. Non-Salesforce tab: sidePanel disabled & UI shows safe empty state
+      // 1. Non-Salesforce tab: toolbar action disabled & no overlay injected
       await context.route('https://example.org/**', async (route) => {
         await route.fulfill({
           status: 200,
@@ -64,21 +64,24 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
 
       await expect
         .poll(async () => {
-          const opts = await serviceWorker.evaluate(async () => {
+          return serviceWorker.evaluate(async () => {
             const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
             const tabId = tabs[0]?.id;
-            return typeof tabId === 'number' ? chrome.sidePanel.getOptions({ tabId }) : null;
+            return typeof tabId === 'number' ? chrome.action.isEnabled(tabId) : null;
           });
-          return opts?.enabled;
         })
         .toBe(false);
 
+      await expect(nonSfPage.locator('[data-sfpi-ui="true"]')).toHaveCount(0);
+
+      // Standalone sidepanel fallback still handles non-Salesforce tabs cleanly
       const sidePanelTab = await context.newPage();
       await sidePanelTab.goto(`chrome-extension://${extensionId}/sidepanel.html`);
       await expect(sidePanelTab.getByRole('heading', { name: 'SF Page Inspector' })).toBeVisible();
       await expect(
         sidePanelTab.getByText('Open a Salesforce Lightning page to inspect its anatomy.'),
       ).toBeVisible();
+      await sidePanelTab.close();
       await nonSfPage.close();
 
       // 2. Salesforce Lightning tab + mocked *.my.salesforce.com endpoints
@@ -149,6 +152,7 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
       });
 
       const sfPage = await context.newPage();
+      await sfPage.setViewportSize({ width: 1280, height: 800 });
       const targetUrl =
         'https://mockorg.lightning.force.com/lightning/r/Account/001000000000001AAA/view';
       await sfPage.goto(targetUrl);
@@ -156,79 +160,94 @@ test.describe('SF Page Inspector unpacked MV3 extension', () => {
 
       await expect
         .poll(async () => {
-          const opts = await serviceWorker.evaluate(async () => {
+          return serviceWorker.evaluate(async () => {
             const tabs = await chrome.tabs.query({ url: 'https://mockorg.lightning.force.com/*' });
             const tabId = tabs[0]?.id;
-            return typeof tabId === 'number' ? chrome.sidePanel.getOptions({ tabId }) : null;
+            return typeof tabId === 'number' ? chrome.action.isEnabled(tabId) : null;
           });
-          return opts?.enabled;
         })
         .toBe(true);
 
-      // 3. Content script DOM scan + non-destructive highlight overlay
-      const scanOutcome = await serviceWorker.evaluate(async () => {
+      const widthBeforeOverlay = await sfPage.evaluate(() => document.documentElement.clientWidth);
+
+      // 3. Toggle floating overlay one layer above Salesforce page
+      await serviceWorker.evaluate(async () => {
         const tabs = await chrome.tabs.query({ url: 'https://mockorg.lightning.force.com/*' });
         const tabId = tabs[0]?.id;
         if (typeof tabId !== 'number') {
-          return { ok: false, error: 'Missing Salesforce tab' };
+          throw new Error('Missing Salesforce tab');
         }
-        const scanResp: unknown = await chrome.tabs.sendMessage(tabId, { type: 'GET_COMPONENTS' });
-        const highlightResp: unknown = await chrome.tabs.sendMessage(tabId, {
-          type: 'HIGHLIGHT',
-          payload: { componentId: 'comp-0', scrollIntoView: false },
-        });
-        return { ok: true, tabId, scanResp, highlightResp };
+        await chrome.tabs.sendMessage(tabId, { type: 'TOGGLE_OVERLAY' });
       });
 
-      expect(scanOutcome.ok).toBe(true);
-      const scanJson = JSON.stringify(scanOutcome.scanResp);
-      expect(scanJson).toContain('shadowInnerWidget');
-      expect(scanJson).toContain('accountHealthBanner');
-      expect(scanJson).not.toContain(secretSid);
+      const overlayHost = sfPage.locator('sfpi-inspector-host[data-sfpi-ui="true"]');
+      await expect(overlayHost).toBeAttached();
 
+      const overlayDialog = sfPage.getByRole('dialog', { name: 'SF Page Inspector' });
+      await expect(overlayDialog).toBeVisible();
+      await expect(overlayDialog.getByRole('heading', { name: 'SF Page Inspector' })).toBeVisible();
+
+      // Screen size must NOT be reduced when the overlay opens
+      const widthWithOverlay = await sfPage.evaluate(() => document.documentElement.clientWidth);
+      expect(widthWithOverlay).toBe(widthBeforeOverlay);
+
+      // Overlay floats with fixed positioning one layer up
+      const overlayCss = await overlayDialog.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { position: style.position, zIndex: style.zIndex };
+      });
+      expect(overlayCss.position).toBe('fixed');
+      expect(Number(overlayCss.zIndex)).toBe(2147483646);
+
+      // Resolved Salesforce context + shadow DOM components appear cleanly
+      await expect(overlayDialog.getByText('Account', { exact: true })).toBeVisible();
+      await expect(overlayDialog.getByText('Enterprise Account', { exact: true })).toBeVisible();
+      await expect(
+        overlayDialog.getByText('Account-Enterprise Account Layout', { exact: true }),
+      ).toBeVisible();
+      await expect(
+        overlayDialog.getByText('Account Enterprise Page', { exact: true }),
+      ).toBeVisible();
+      await expect(overlayDialog.getByText('shadowInnerWidget')).toBeVisible();
+      await expect(overlayDialog.getByText('accountHealthBanner')).toBeVisible();
+
+      // Our own overlay custom element must NEVER pollute scanned components
+      await expect(overlayDialog.getByText('sfpi-inspector-host')).toHaveCount(0);
+
+      // Secrets and record field values must never appear in overlay text
+      const overlayText = await overlayDialog.innerText();
+      expect(overlayText).not.toContain(secretSid);
+      expect(overlayText).not.toContain('Synthetic Sample Account');
+
+      // 4. Hovering a component row highlights it on the Salesforce page underneath
+      await overlayDialog.getByText('accountHealthBanner').hover();
       await expect(sfPage.locator('[data-sfpi-overlay="true"]')).toBeVisible();
 
-      if (typeof scanOutcome.tabId === 'number') {
-        await serviceWorker.evaluate(async (tabId: number) => {
-          await chrome.tabs.sendMessage(tabId, { type: 'CLEAR_HIGHLIGHT' });
-        }, scanOutcome.tabId);
-      }
+      // 5. Minimize to corner pill and expand back
+      await overlayDialog.getByRole('button', { name: 'Minimize inspector' }).click();
+      await expect(overlayDialog).toBeHidden();
+      const expandPill = sfPage.getByRole('button', { name: 'Expand SF Page Inspector' });
+      await expect(expandPill).toBeVisible();
       await expect(sfPage.locator('[data-sfpi-overlay="true"]')).toHaveCount(0);
 
-      // 4. Sidepanel -> Background GET_PAGE_CONTEXT + CLEAR_CACHE + storage security check
-      const contextResp: unknown = await sidePanelTab.evaluate(async (url: string) => {
-        const res: unknown = await chrome.runtime.sendMessage({
-          type: 'GET_PAGE_CONTEXT',
-          payload: { tabUrl: url },
-        });
-        return res;
-      }, targetUrl);
+      await expandPill.click();
+      await expect(overlayDialog).toBeVisible();
 
-      const contextJson = JSON.stringify(contextResp);
-      expect(contextJson).toContain('"objectApiName":"Account"');
-      expect(contextJson).toContain('"name":"Enterprise Account"');
-      expect(contextJson).toContain('"layoutName":"Account-Enterprise Account Layout"');
-      expect(contextJson).toContain('"developerName":"Account_Enterprise_Page"');
-      expect(contextJson).not.toContain(secretSid);
-      expect(contextJson).not.toContain('Synthetic Sample Account');
-
+      // 6. Storage security check & clear cache button
       const storageDump = await serviceWorker.evaluate(async () => chrome.storage.local.get(null));
       const storageJson = JSON.stringify(storageDump);
       expect(storageJson).toContain('Account-Enterprise Account Layout');
       expect(storageJson).not.toContain(secretSid);
       expect(storageJson).not.toContain('Synthetic Sample Account');
 
-      const clearResp: unknown = await sidePanelTab.evaluate(async () => {
-        const res: unknown = await chrome.runtime.sendMessage({ type: 'CLEAR_CACHE' });
-        return res;
-      });
-      expect(clearResp).toEqual({ ok: true, data: { ok: true } });
+      await overlayDialog.getByRole('button', { name: 'Clear cached layout metadata' }).click();
+      await expect
+        .poll(async () => serviceWorker.evaluate(async () => chrome.storage.local.get(null)))
+        .toEqual({});
 
-      const storageAfterClear = await serviceWorker.evaluate(async () =>
-        chrome.storage.local.get(null),
-      );
-      expect(storageAfterClear).toEqual({});
-      await sidePanelTab.close();
+      // 7. Close overlay cleanly
+      await overlayDialog.getByRole('button', { name: 'Close inspector' }).click();
+      await expect(overlayHost).toHaveCount(0);
     } finally {
       await context.close();
       rmSync(userDataDir, { recursive: true, force: true });

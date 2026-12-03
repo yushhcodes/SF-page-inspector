@@ -119,9 +119,9 @@ describe('scanDocument', () => {
     expect(result.truncated).toBe(true);
   });
 
-  it('ignores highlight overlay elements', () => {
+  it('ignores highlight overlay and inspector UI host elements', () => {
     document.body.innerHTML =
-      '<c-real-comp></c-real-comp><div data-sfpi-overlay="true"><c-fake-inside-overlay></c-fake-inside-overlay></div>';
+      '<c-real-comp></c-real-comp><div data-sfpi-overlay="true"><c-fake-inside-overlay></c-fake-inside-overlay></div><sfpi-inspector-host data-sfpi-ui="true"><c-fake-inside-ui></c-fake-inside-ui></sfpi-inspector-host>';
     const result = scanDocument(
       document.body,
       'https://example.lightning.force.com/lightning/page/home',

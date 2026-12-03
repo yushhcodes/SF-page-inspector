@@ -1,0 +1,373 @@
+import { render } from 'preact';
+import {
+  HIGHLIGHT_OVERLAY_ATTR,
+  UI_OVERLAY_ATTR,
+  createHighlightManager,
+} from '@/lib/dom/highlight';
+import { scanDom, type ScanOutput } from '@/lib/dom/scanner';
+import {
+  isAckData,
+  isPageContext,
+  parseExtensionMessage,
+  parseResultResponse,
+  type AckResponse,
+  type ExtensionMessage,
+  type GetComponentsResponse,
+} from '@/lib/messages';
+import { SALESFORCE_MATCH_PATTERNS } from '@/lib/url';
+import type { PageContext, ScanResult } from '@/types';
+import { InspectorApp, type InspectorDataSource } from '@/ui/InspectorApp';
+import inspectorCss from '@/ui/inspector.css?inline';
+
+const MUTATION_DEBOUNCE_MS = 250;
+const OVERLAY_HOST_TAG = 'sfpi-inspector-host';
+const ISOLATED_KEY_EVENTS = ['keydown', 'keyup', 'keypress'] as const;
+
+function computeScanSignature(result: ScanResult): string {
+  const tags = result.components.map((c) => `${c.category}:${c.rawTag}`).join('|');
+  return `${result.url}::${tags}`;
+}
+
+function isInspectorElement(node: Node): boolean {
+  if (!(node instanceof Element)) {
+    return false;
+  }
+  return (
+    node.hasAttribute(HIGHLIGHT_OVERLAY_ATTR) ||
+    node.hasAttribute(UI_OVERLAY_ATTR) ||
+    node.closest(`[${HIGHLIGHT_OVERLAY_ATTR}], [${UI_OVERLAY_ATTR}]`) !== null
+  );
+}
+
+function isOverlayMutation(mutations: readonly MutationRecord[]): boolean {
+  for (const mutation of mutations) {
+    if (isInspectorElement(mutation.target)) {
+      continue;
+    }
+
+    let onlyOverlayNodes = mutation.addedNodes.length + mutation.removedNodes.length > 0;
+    for (const node of mutation.addedNodes) {
+      if (!isInspectorElement(node)) {
+        onlyOverlayNodes = false;
+        break;
+      }
+    }
+    if (onlyOverlayNodes) {
+      for (const node of mutation.removedNodes) {
+        if (!isInspectorElement(node)) {
+          onlyOverlayNodes = false;
+          break;
+        }
+      }
+    }
+
+    if (!onlyOverlayNodes) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export default defineContentScript({
+  matches: [...SALESFORCE_MATCH_PATTERNS],
+  runAt: 'document_idle',
+  main(ctx) {
+    const highlightManager = createHighlightManager(document);
+    let latestScan: ScanOutput | null = null;
+    let lastSignature = '';
+    let debounceTimer: number | null = null;
+
+    // Subscribers for in-page floating overlay
+    const updateSubscribers = new Set<{
+      onComponentsUpdated: (result: ScanResult) => void;
+      onUrlChanged: (url: string) => void;
+    }>();
+
+    // Floating overlay Shadow DOM state
+    let overlayOpen = false;
+    let overlayHost: HTMLElement | null = null;
+    let overlayMountPoint: HTMLDivElement | null = null;
+
+    function runScan(): ScanOutput {
+      const output = scanDom(document.body, window.location.href);
+      latestScan = output;
+      lastSignature = computeScanSignature(output.result);
+      return output;
+    }
+
+    function pushComponentsIfChanged(): void {
+      const prevSignature = lastSignature;
+      const output = runScan();
+      if (lastSignature === prevSignature) {
+        return;
+      }
+
+      for (const subscriber of updateSubscribers) {
+        subscriber.onComponentsUpdated(output.result);
+      }
+
+      const updateMessage: ExtensionMessage = {
+        type: 'COMPONENTS_UPDATED',
+        payload: output.result,
+      };
+      void chrome.runtime.sendMessage(updateMessage).catch(() => undefined);
+    }
+
+    function scheduleScan(): void {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        pushComponentsIfChanged();
+      }, MUTATION_DEBOUNCE_MS);
+    }
+
+    function handleHighlight(componentId: string, scrollIntoView: boolean): boolean {
+      const scan = latestScan ?? runScan();
+      const element = scan.elementsById.get(componentId);
+      const meta = scan.result.components.find((c) => c.id === componentId);
+
+      if (element === undefined || !element.isConnected) {
+        highlightManager.clear();
+        return false;
+      }
+
+      highlightManager.highlight(element, {
+        scrollIntoView,
+        label: meta?.displayName ?? element.tagName.toLowerCase(),
+      });
+      return true;
+    }
+
+    const overlayDataSource: InspectorDataSource = {
+      getInitialUrl: () => Promise.resolve(window.location.href),
+
+      scanCurrentPage: () => {
+        try {
+          const output = runScan();
+          return Promise.resolve({ ok: true, data: output.result });
+        } catch (error: unknown) {
+          return Promise.resolve({
+            ok: false,
+            message: error instanceof Error ? error.message : 'Failed to scan Lightning DOM.',
+          });
+        }
+      },
+
+      fetchPageContext: async (tabUrl: string): Promise<PageContext | null> => {
+        try {
+          const raw: unknown = await chrome.runtime.sendMessage({
+            type: 'GET_PAGE_CONTEXT',
+            payload: { tabUrl },
+          });
+          const parsed = parseResultResponse(raw, isPageContext);
+          return parsed.ok ? parsed.data : null;
+        } catch {
+          return null;
+        }
+      },
+
+      clearCache: async () => {
+        try {
+          const raw: unknown = await chrome.runtime.sendMessage({ type: 'CLEAR_CACHE' });
+          const parsed = parseResultResponse(raw, isAckData);
+          if (parsed.ok) {
+            return { ok: true };
+          }
+          return { ok: false, message: parsed.error.message };
+        } catch {
+          return { ok: false, message: 'Failed to clear cache.' };
+        }
+      },
+
+      highlight: (componentId, scrollIntoView) => {
+        handleHighlight(componentId, scrollIntoView);
+      },
+
+      clearHighlight: () => {
+        highlightManager.clear();
+      },
+
+      subscribeUpdates: (handlers) => {
+        const subscriber = {
+          onComponentsUpdated: handlers.onComponentsUpdated,
+          onUrlChanged: handlers.onUrlChanged,
+        };
+        updateSubscribers.add(subscriber);
+        return () => {
+          updateSubscribers.delete(subscriber);
+        };
+      },
+    };
+
+    function closeOverlay(): void {
+      overlayOpen = false;
+      highlightManager.clear();
+      if (overlayMountPoint !== null) {
+        render(null, overlayMountPoint);
+      }
+      if (overlayHost !== null) {
+        overlayHost.remove();
+        overlayHost = null;
+        overlayMountPoint = null;
+      }
+    }
+
+    function openOverlay(): void {
+      if (overlayOpen && overlayHost !== null && overlayHost.isConnected) {
+        return;
+      }
+
+      closeOverlay();
+      overlayOpen = true;
+
+      const host = document.createElement(OVERLAY_HOST_TAG);
+      host.setAttribute(UI_OVERLAY_ATTR, 'true');
+      host.style.position = 'fixed';
+      host.style.top = '0';
+      host.style.left = '0';
+      host.style.width = '0';
+      host.style.height = '0';
+      host.style.zIndex = '2147483646';
+      host.style.pointerEvents = 'none';
+
+      const shadow = host.attachShadow({ mode: 'open' });
+
+      for (const eventName of ISOLATED_KEY_EVENTS) {
+        shadow.addEventListener(eventName, (event) => {
+          event.stopPropagation();
+        });
+      }
+
+      if (typeof CSSStyleSheet !== 'undefined' && 'adoptedStyleSheets' in shadow) {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(inspectorCss);
+        shadow.adoptedStyleSheets = [sheet];
+      } else {
+        const styleEl = document.createElement('style');
+        styleEl.textContent = inspectorCss;
+        shadow.appendChild(styleEl);
+      }
+
+      const mountPoint = document.createElement('div');
+      shadow.appendChild(mountPoint);
+
+      document.body.appendChild(host);
+      overlayHost = host;
+      overlayMountPoint = mountPoint;
+
+      render(
+        <InspectorApp mode="overlay" dataSource={overlayDataSource} onClose={closeOverlay} />,
+        mountPoint,
+      );
+    }
+
+    function toggleOverlay(): boolean {
+      if (overlayOpen && overlayHost !== null && overlayHost.isConnected) {
+        closeOverlay();
+      } else {
+        openOverlay();
+      }
+      return overlayOpen;
+    }
+
+    const observer = new MutationObserver((mutations) => {
+      if (isOverlayMutation(mutations)) {
+        return;
+      }
+      scheduleScan();
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+
+    window.addEventListener('popstate', scheduleScan);
+    window.addEventListener('hashchange', scheduleScan);
+
+    ctx.onInvalidated(() => {
+      observer.disconnect();
+      window.removeEventListener('popstate', scheduleScan);
+      window.removeEventListener('hashchange', scheduleScan);
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      closeOverlay();
+    });
+
+    chrome.runtime.onMessage.addListener(
+      (
+        rawMessage: unknown,
+        _sender: chrome.runtime.MessageSender,
+        sendResponse: (response: GetComponentsResponse | AckResponse) => void,
+      ) => {
+        const parsed = parseExtensionMessage(rawMessage);
+        if (!parsed.ok) {
+          sendResponse({ ok: false, error: parsed.error });
+          return false;
+        }
+
+        if (parsed.data.type === 'TOGGLE_OVERLAY') {
+          toggleOverlay();
+          sendResponse({ ok: true, data: { ok: true } });
+          return false;
+        }
+
+        if (parsed.data.type === 'PAGE_URL_CHANGED') {
+          const nextUrl = parsed.data.payload.url;
+          for (const subscriber of updateSubscribers) {
+            subscriber.onUrlChanged(nextUrl);
+          }
+          scheduleScan();
+          sendResponse({ ok: true, data: { ok: true } });
+          return false;
+        }
+
+        if (parsed.data.type === 'GET_COMPONENTS') {
+          try {
+            const output = runScan();
+            sendResponse({ ok: true, data: output.result });
+          } catch (error: unknown) {
+            sendResponse({
+              ok: false,
+              error: {
+                code: 'UNEXPECTED_ERROR',
+                message: error instanceof Error ? error.message : 'Failed to scan Lightning DOM.',
+              },
+            });
+          }
+          return false;
+        }
+
+        if (parsed.data.type === 'HIGHLIGHT') {
+          const { componentId, scrollIntoView } = parsed.data.payload;
+          const highlighted = handleHighlight(componentId, scrollIntoView ?? false);
+
+          if (!highlighted) {
+            sendResponse({
+              ok: false,
+              error: {
+                code: 'NOT_FOUND',
+                message: 'Component element is no longer attached to the DOM.',
+              },
+            });
+            return false;
+          }
+
+          sendResponse({ ok: true, data: { ok: true } });
+          return false;
+        }
+
+        if (parsed.data.type === 'CLEAR_HIGHLIGHT') {
+          highlightManager.clear();
+          sendResponse({ ok: true, data: { ok: true } });
+          return false;
+        }
+
+        return false;
+      },
+    );
+  },
+});
