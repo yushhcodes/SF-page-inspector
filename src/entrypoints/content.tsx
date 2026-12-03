@@ -4,7 +4,13 @@ import {
   UI_OVERLAY_ATTR,
   createHighlightManager,
 } from '@/lib/dom/highlight';
-import { findNearestComponent, scanDom, type ScanOutput } from '@/lib/dom/scanner';
+import { createObservationController } from '@/lib/dom/observation';
+import {
+  findNearestComponentFromPath,
+  getScannedElement,
+  scanDom,
+  type ScanOutput,
+} from '@/lib/dom/scanner';
 import {
   isAckData,
   isPageContext,
@@ -19,7 +25,10 @@ import type { PageContext, ScanResult, ScannedComponent } from '@/types';
 import { InspectorApp, type InspectorDataSource } from '@/ui/InspectorApp';
 import inspectorCss from '@/ui/inspector.css?inline';
 
-const MUTATION_DEBOUNCE_MS = 250;
+const MUTATION_DEBOUNCE_MS = 500;
+const IDLE_CALLBACK_TIMEOUT_MS = 1000;
+const INSPECT_MOVE_THROTTLE_MS = 50;
+const PANEL_PORT_NAME = 'sfpi-panel';
 const OVERLAY_HOST_TAG = 'sfpi-inspector-host';
 const ISOLATED_KEY_EVENTS = ['keydown', 'keyup', 'keypress'] as const;
 
@@ -76,6 +85,9 @@ export default defineContentScript({
     let latestScan: ScanOutput | null = null;
     let lastSignature = '';
     let debounceTimer: number | null = null;
+    let idleCallbackId: number | null = null;
+    let isObserving = false;
+    let pendingHiddenScan = false;
 
     // Subscribers for in-page floating overlay
     const updateSubscribers = new Set<{
@@ -95,7 +107,19 @@ export default defineContentScript({
     // Interactive inspect mode state
     let inspectEnabled = false;
     let lastHoveredEl: Element | null = null;
+    let lastInspectMoveAt = 0;
     let previousBodyCursor = '';
+
+    function clearScheduledScan(): void {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+        debounceTimer = null;
+      }
+      if (idleCallbackId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleCallbackId);
+        idleCallbackId = null;
+      }
+    }
 
     function runScan(): ScanOutput {
       const output = scanDom(document.body, window.location.href);
@@ -105,6 +129,9 @@ export default defineContentScript({
     }
 
     function pushComponentsIfChanged(): void {
+      if (!observation.hasConsumers()) {
+        return;
+      }
       const prevSignature = lastSignature;
       const output = runScan();
       if (lastSignature === prevSignature) {
@@ -122,20 +149,110 @@ export default defineContentScript({
       void chrome.runtime.sendMessage(updateMessage).catch(() => undefined);
     }
 
-    function scheduleScan(): void {
-      if (debounceTimer !== null) {
-        window.clearTimeout(debounceTimer);
+    function runIdleScan(): void {
+      if (!observation.hasConsumers()) {
+        return;
       }
+      if (document.visibilityState === 'hidden') {
+        pendingHiddenScan = true;
+        return;
+      }
+      if (typeof window.requestIdleCallback === 'function') {
+        if (idleCallbackId !== null && typeof window.cancelIdleCallback === 'function') {
+          window.cancelIdleCallback(idleCallbackId);
+        }
+        idleCallbackId = window.requestIdleCallback(
+          () => {
+            idleCallbackId = null;
+            if (!observation.hasConsumers()) {
+              return;
+            }
+            if (document.visibilityState === 'hidden') {
+              pendingHiddenScan = true;
+              return;
+            }
+            pushComponentsIfChanged();
+          },
+          { timeout: IDLE_CALLBACK_TIMEOUT_MS },
+        );
+      } else {
+        pushComponentsIfChanged();
+      }
+    }
+
+    function scheduleScan(): void {
+      if (!observation.hasConsumers()) {
+        return;
+      }
+      if (document.visibilityState === 'hidden') {
+        pendingHiddenScan = true;
+        return;
+      }
+      pendingHiddenScan = false;
+      clearScheduledScan();
       debounceTimer = window.setTimeout(() => {
         debounceTimer = null;
-        pushComponentsIfChanged();
+        runIdleScan();
       }, MUTATION_DEBOUNCE_MS);
     }
 
+    function handleVisibilityChange(): void {
+      if (document.visibilityState === 'hidden' || !observation.hasConsumers()) {
+        return;
+      }
+      if (pendingHiddenScan || latestScan === null) {
+        pendingHiddenScan = false;
+        scheduleScan();
+      }
+    }
+
+    const observer = new MutationObserver((mutations) => {
+      if (isOverlayMutation(mutations)) {
+        return;
+      }
+      scheduleScan();
+    });
+
+    function startObserving(): void {
+      if (isObserving) {
+        return;
+      }
+      isObserving = true;
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+      });
+      window.addEventListener('popstate', scheduleScan);
+      window.addEventListener('hashchange', scheduleScan);
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
+    function stopObserving(): void {
+      isObserving = false;
+      observer.disconnect();
+      window.removeEventListener('popstate', scheduleScan);
+      window.removeEventListener('hashchange', scheduleScan);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      clearScheduledScan();
+      pendingHiddenScan = false;
+      latestScan = null;
+      lastSignature = '';
+    }
+
+    const observation = createObservationController({
+      onStart: startObserving,
+      onStop: stopObserving,
+    });
+
     function handleHighlight(componentId: string, scrollIntoView: boolean): boolean {
       const scan = latestScan ?? runScan();
-      const element = scan.elementsById.get(componentId);
+      const element = getScannedElement(scan, componentId);
       const meta = scan.result.components.find((c) => c.id === componentId);
+
+      if (!observation.hasConsumers()) {
+        latestScan = null;
+        lastSignature = '';
+      }
 
       if (element === undefined || !element.isConnected) {
         highlightManager.clear();
@@ -179,7 +296,14 @@ export default defineContentScript({
       if (!inspectEnabled) {
         return;
       }
-      if (isPathInsideInspector(event.composedPath())) {
+      const now = performance.now();
+      if (now - lastInspectMoveAt < INSPECT_MOVE_THROTTLE_MS) {
+        return;
+      }
+      lastInspectMoveAt = now;
+
+      const path = event.composedPath();
+      if (isPathInsideInspector(path)) {
         if (lastHoveredEl !== null) {
           lastHoveredEl = null;
           highlightManager.clear();
@@ -187,7 +311,7 @@ export default defineContentScript({
         return;
       }
 
-      const match = findNearestComponent(event, latestScan ?? runScan());
+      const match = findNearestComponentFromPath(path, latestScan ?? runScan());
       if (match === null) {
         if (lastHoveredEl !== null) {
           lastHoveredEl = null;
@@ -209,7 +333,8 @@ export default defineContentScript({
       if (!inspectEnabled) {
         return;
       }
-      if (isPathInsideInspector(event.composedPath())) {
+      const path = event.composedPath();
+      if (isPathInsideInspector(path)) {
         return;
       }
 
@@ -217,7 +342,7 @@ export default defineContentScript({
       event.stopPropagation();
       event.stopImmediatePropagation();
 
-      const match = findNearestComponent(event, latestScan ?? runScan());
+      const match = findNearestComponentFromPath(path, latestScan ?? runScan());
       if (match !== null) {
         lastHoveredEl = match.element;
         highlightManager.highlight(match.element, {
@@ -245,7 +370,9 @@ export default defineContentScript({
 
       inspectEnabled = enabled;
       if (enabled) {
+        observation.acquire();
         runScan();
+        lastInspectMoveAt = 0;
         previousBodyCursor = document.body.style.cursor;
         document.body.style.cursor = 'crosshair';
         window.addEventListener('pointermove', handleInspectPointerMove, true);
@@ -257,7 +384,9 @@ export default defineContentScript({
         window.removeEventListener('keydown', handleInspectKeyDown, true);
         document.body.style.cursor = previousBodyCursor;
         lastHoveredEl = null;
+        lastInspectMoveAt = 0;
         highlightManager.clear();
+        observation.release();
       }
     }
 
@@ -328,6 +457,7 @@ export default defineContentScript({
     };
 
     function closeOverlay(): void {
+      const wasOpen = overlayOpen;
       overlayOpen = false;
       setInspectMode(false);
       highlightManager.clear();
@@ -339,6 +469,9 @@ export default defineContentScript({
         overlayHost = null;
         overlayMountPoint = null;
       }
+      if (wasOpen) {
+        observation.release();
+      }
     }
 
     function openOverlay(): void {
@@ -348,6 +481,7 @@ export default defineContentScript({
 
       closeOverlay();
       overlayOpen = true;
+      observation.acquire();
 
       const host = document.createElement(OVERLAY_HOST_TAG);
       host.setAttribute(UI_OVERLAY_ATTR, 'true');
@@ -399,29 +533,25 @@ export default defineContentScript({
       return overlayOpen;
     }
 
-    const observer = new MutationObserver((mutations) => {
-      if (isOverlayMutation(mutations)) {
+    chrome.runtime.onConnect.addListener((port) => {
+      if (port.name !== PANEL_PORT_NAME) {
         return;
       }
-      scheduleScan();
+      let released = false;
+      observation.acquire();
+      port.onDisconnect.addListener(() => {
+        if (released) {
+          return;
+        }
+        released = true;
+        observation.release();
+      });
     });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    window.addEventListener('popstate', scheduleScan);
-    window.addEventListener('hashchange', scheduleScan);
 
     ctx.onInvalidated(() => {
-      observer.disconnect();
-      window.removeEventListener('popstate', scheduleScan);
-      window.removeEventListener('hashchange', scheduleScan);
-      if (debounceTimer !== null) {
-        window.clearTimeout(debounceTimer);
-      }
       closeOverlay();
+      observation.forceStop();
+      stopObserving();
     });
 
     chrome.runtime.onMessage.addListener(
@@ -444,10 +574,12 @@ export default defineContentScript({
 
         if (parsed.data.type === 'PAGE_URL_CHANGED') {
           const nextUrl = parsed.data.payload.url;
-          for (const subscriber of updateSubscribers) {
-            subscriber.onUrlChanged(nextUrl);
+          if (observation.hasConsumers()) {
+            for (const subscriber of updateSubscribers) {
+              subscriber.onUrlChanged(nextUrl);
+            }
+            scheduleScan();
           }
-          scheduleScan();
           sendResponse({ ok: true, data: { ok: true } });
           return false;
         }
@@ -456,6 +588,10 @@ export default defineContentScript({
           try {
             const output = runScan();
             sendResponse({ ok: true, data: output.result });
+            if (!observation.hasConsumers()) {
+              latestScan = null;
+              lastSignature = '';
+            }
           } catch (error: unknown) {
             sendResponse({
               ok: false,
