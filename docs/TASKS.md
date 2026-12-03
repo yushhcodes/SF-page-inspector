@@ -102,3 +102,29 @@ All implementation tasks across Phases 1–6 are tracked here. Follow `.agent/wo
 - [x] Implement pure command and URL builders in `src/lib/salesforce/quickActions.ts` (including disabled state + tooltip for managed package and standard Salesforce components)
 - [x] Wire "Open in Setup" / "Open in Lightning App Builder" links and "Copy retrieve command" buttons into `ComponentDetailCard.tsx` and `PageHeader.tsx`
 - [x] Add unit tests for command builder and URL builder (`tests/unit/quickActions.test.ts`)
+
+---
+
+## Feature: Scanner & Content Script Memory/CPU Optimization
+
+### Part A: DOM Scanner (`src/lib/dom/scanner.ts`, `tsconfig.json`)
+- [x] Ensure `tsconfig.json` explicitly guarantees ES2021+ `"lib"` support for `WeakRef`
+- [x] Replace `elementsById` in `ScanOutput` with `elementRefsById: Map<string, WeakRef<Element>>` and `componentByElement: WeakMap<Element, ScannedComponent>`, and export `getScannedElement(output, id)`
+- [x] Remove `buildElementLookup` and update `findNearestComponentFromPath` / `resolveElementMatch` to look up components via `scanOutput.componentByElement` directly
+- [x] Add `maxNodes` (default `50000`) to `ScanOptions` and set `truncated = true` when exceeded
+- [x] Skip subtrees for `script`, `style`, `svg`, and `noscript` before classification *(unit-tested; live Lightning verification that no Aura marker is lost pending Developer Edition org access in `docs/SALESFORCE-NOTES.md`)*
+- [x] Stabilize component IDs across rescans using a module-level `WeakMap<Element, string>` + counter (unique per scan)
+
+### Part B: Content Script & Side Panel Lifecycle (`src/entrypoints/content.tsx`, `src/entrypoints/sidepanel/App.tsx`)
+- [x] Remove unconditional `observer.observe(...)` and `popstate`/`hashchange` listeners at `main` startup; add ref-counted `acquire()`/`release()` with `startObserving()`/`stopObserving()` (clearing timers, idle callbacks, `latestScan`, and `lastSignature`) via `src/lib/dom/observation.ts`
+- [x] Wire consumers: overlay open/close (`wasOpen` guard), inspect mode toggle, and `chrome.runtime.onConnect` port `'sfpi-panel'` in `content.tsx` plus `chrome.tabs.connect(tabId, { name: 'sfpi-panel' })` in `src/entrypoints/sidepanel/App.tsx` (reconnecting on active tab change)
+- [x] Keep `GET_COMPONENTS` working as a one-off scan when `consumers === 0`, dropping `latestScan` afterward; gate `COMPONENTS_UPDATED` and `PAGE_URL_CHANGED` rescanning on `consumers > 0`
+- [x] Skip `scheduleScan` when `document.visibilityState === 'hidden'` and add a `visibilitychange` listener while observing to run a catch-up scan on becoming visible
+- [x] Raise `MUTATION_DEBOUNCE_MS` to `500` and execute scans inside `requestIdleCallback` (`timeout: 1000`, with fallback and cancellation in `stopObserving`)
+- [x] Throttle `handleInspectPointerMove` to once per `50` ms via `performance.now()` while reading `event.composedPath()` synchronously
+- [x] Replace `elementsById.get(...)` in `handleHighlight` with `getScannedElement(scan, componentId)` and ensure `ctx.onInvalidated` calls `stopObserving()` and `closeOverlay()`
+- [x] Evaluate optional dynamic `import()` lazy-loading for `InspectorApp` + inline CSS in `openOverlay()` under WXT MV3 *(tested: WXT inlines content scripts so dynamic `import()` increased `content.js` from `94.24 kB` to `96.78 kB`; skipped per plan)*
+
+### Verification & Docs
+- [x] Add Vitest unit tests covering `WeakMap` lookup without per-call `Map` construction, `getScannedElement` `WeakRef` expiry, skipped `script`/`style`/`svg`/`noscript` tags, `maxNodes` truncation, stable/unique IDs across rescans, and `acquire`/`release` consumer counting
+- [x] Run `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`, and `npm run test:e2e`; update `docs/DECISIONS.md` and `docs/SALESFORCE-NOTES.md`; create small conventional commits per part
